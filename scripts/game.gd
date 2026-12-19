@@ -11,7 +11,6 @@ var HP = [100, 76, 52, 68]
 var cells
 var expedition = false
 var wear = 0
-var level = 1
 var caller
 var hud = HUD.new()
 var tile = Vector2i(4, 6)
@@ -428,7 +427,9 @@ func spawn(kind, p, life, _x = 0.):
 			"reel": false,
 			"band": band,
 			"post": p,
-			"reward": -1
+			"reward": -1,
+			# Damage multiplier. Campaign levels raise it with their rating.
+			"might": 1.
 		}
 	)
 
@@ -1714,7 +1715,7 @@ func impact(e, heavy):
 	var worst = 0
 	var blocked = false
 	for h in victims:
-		var power = SWEEP if heavy else BITE[e.kind]
+		var power = roundi((SWEEP if heavy else BITE[e.kind]) * e.might)
 		if e.kind == 6 and not enemies.any(func(f): return f.kind == 6 and f.hp > 0 and not is_same(e, f)):
 			power += 13
 			record(e, "traits", TRAITS[6])
@@ -1817,6 +1818,7 @@ func summon(e):
 	for p in spots:
 		if e.kind == 1 or (cells.walkable(p) and p != tile and not occupied(p)):
 			spawn(2, p, 40)
+			enemies.back().might = e.might
 			enemies.back().awake = true
 			enemies.back().alert = true
 	sound(880)

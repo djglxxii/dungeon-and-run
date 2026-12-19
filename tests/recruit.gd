@@ -86,8 +86,8 @@ func _initialize():
 	g.visit("Brine Cells")
 	check(not g.home and g.careers.all(func(c): return c.get("veteran", false) or g.careers.find(c) not in g.party),
 		"Departing locks the party's setup")
-	var f = g.floors[0]
-	g.enter(0, f.trap, g.Cells.DIR.find(f.foes[0][1] - f.trap))
+	var f = g.state
+	g.enter(f.trap, g.Cells.DIR.find(f.foes[0][1] - f.trap))
 	check(g.engaged, "Contact starts combat")
 	var entries = []
 	for h in 4:
@@ -120,8 +120,8 @@ func _initialize():
 	g.service("cancel")
 	check(g.charges == [0, 5, 5, 5], "Casters start with charges")
 	g.visit("Brine Cells")
-	f = g.floors[0]
-	g.enter(0, f.trap, g.Cells.DIR.find(f.foes[0][1] - f.trap))
+	f = g.state
+	g.enter(f.trap, g.Cells.DIR.find(f.foes[0][1] - f.trap))
 	entries = []
 	for h in [2, 1, 0, 3]:
 		entries.append({"hero": h, "init": 50 - entries.size()})
@@ -146,6 +146,8 @@ func _initialize():
 	g.careers = []
 	g.load_trip("auto")
 	check(g.careers.map(func(c): return c.name) == before and g.party_ready(), "The roster survives a reload")
+	# Resting saves an autosave too, so saving stops before the file is deleted.
+	g.saving = false
 	DirAccess.remove_absolute(g.slot_path + ".auto")
 	var pool = g.recruits.duplicate(true)
 	g.rest()

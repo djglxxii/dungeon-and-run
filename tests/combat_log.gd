@@ -6,8 +6,8 @@ var path = "user://test-combat-%d.jsonl" % OS.get_process_id()
 
 # Step onto the trap tile beside the floor's watch, a lone Crustguard.
 func contact():
-	var f = g.floors[0]
-	g.enter(0, f.trap, [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT].find(f.foes[0][1] - f.trap))
+	var f = g.state
+	g.enter(f.trap, [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT].find(f.foes[0][1] - f.trap))
 	assert(g.engaged)
 	return g.enemies[0]
 

@@ -1017,9 +1017,10 @@ func _draw():
 		if battle:
 			draw_rect(Rect2(12, 90, 348, 123), Color(0, 0, 0, .68))
 		panel(Rect2(16, 16, 343, 72))
-		label(g.dungeon if battle else "%s   /   F%d" % [g.dungeon, g.depth + 1], 36, 47, 23)
+		label("%s   /   Level %d" % [g.dungeon, g.depth + 1] if g.dungeon in g.STARTS else g.dungeon, 36, 47, 23)
 		label(g.objective() if battle else g.zone(), 36, 72, 16, GOLD)
-		label("Lv %d   •   %d XP to next   •   %d gold" % [g.level, g.to_next(g.xp), g.gold], 20, 119)
+		var purse = "%d gold" % g.gold + ("   •   %d carried" % g.carried if g.carried > 0 else "")
+		label("Rating %d   •   Party Lv %s   •   %s" % [g.rating(), party_levels(), purse], 20, 119)
 		label("P   Draughts × %d     Smoke × %d" % [g.potions, g.smoke], 20, 146, 17, CYAN)
 		button(
 			Rect2(18, 125, 181, 28),
@@ -1103,7 +1104,9 @@ func _draw():
 	if g.expedition:
 		if g.full_map:
 			dungeon_map(true)
-		if g.dialog:
+		if g.dialog == "onward":
+			onward_box()
+		elif g.dialog:
 			confirm_box()
 
 
@@ -1240,11 +1243,30 @@ const MAP_POINTS = {
 	"The Tide Bell": Vector2(800, 190)
 }
 const REWARDS = {
-	"Brine Cells": "Armor", "Beacon Stair": "Ranged damage",
-	"Ore Barge": "8 metal", "Fog Buoy": "Ambush • 3 draughts", "Stranded Crew": "Rescue fight • A Ranger joins",
-	"Pump House": "Gullhook", "Glass Kiln": "Elite • +8 relic",
-	"Salt Vault": "Armor • 3 gems", "The Tide Bell": "Area boss • +10 relic"
+	"Fog Buoy": "3 draughts", "Stranded Crew": "A Ranger joins",
+	"Pump House": "Gullhook", "Glass Kiln": "Elite   •   +8 relic",
+	"Salt Vault": "Armor   •   3 gems", "The Tide Bell": "Area boss   •   +10 relic"
 }
+
+
+# The party's hero levels, as one number or a range.
+func party_levels():
+	var levels = g.party.filter(func(id): return id >= 0).map(func(id): return g.level_of(g.careers[id].xp))
+	if levels.is_empty():
+		return "–"
+	return str(levels.min()) if levels.min() == levels.max() else "%d–%d" % [levels.min(), levels.max()]
+
+
+func place_status(place):
+	var span = "1–5" if place in g.STARTS else str(g.RATINGS.get(place, ""))
+	if not g.open(place):
+		return "Locked" if place == "Ore Barge" else "Locked   •   Rating " + span
+	if place == "Ore Barge":
+		return "8 metal" if g.barge else "Empty   •   Refills after a rated clear"
+	if place in g.STARTS:
+		var deepest = g.deepest[place]
+		return "Rating %s   •   %s open" % [span, "Level 1" if deepest == 1 else "Levels 1–%d" % deepest]
+	return "Rating %s   •   %s" % [span, "Cleared" if place in g.beaten else REWARDS[place]]
 
 
 func reach_map():
@@ -1253,50 +1275,106 @@ func reach_map():
 	draw_rect(Rect2(Vector2.ZERO, size), DARK)
 	draw_set_transform(offset, 0, Vector2(z, z))
 	draw_texture_rect(REACH, Rect2(0, 0, 1600, 900), false)
-	var choices = g.routes()
 	for place in MAP_POINTS:
 		var pos = MAP_POINTS[place]
-		var cleared = place in g.trail
-		var live = place in choices
-		var passed = not cleared and not live and g.row_of(place) <= g.trail.size()
-		var hue = CYAN if cleared else (GOLD if live else DIM)
-		var r = Rect2(pos - Vector2(134, 30), Vector2(268, 65))
-		var title = place
-		var status = REWARDS[place]
-		if live:
-			title = "[%d]   " % (choices.find(place) + 1) + place
-			if place == g.dungeon and g.floors and not g.won:
-				status = "Resume   •   Floor %d" % (g.depth + 1)
-			elif g.paid.has(g.node_key(place, "0/0")):
-				status = "Entrance reward claimed"
+		var live = g.open(place)
+		var done = place in g.beaten
+		var hue = CYAN if done else (GOLD if live else DIM)
+		var r = Rect2(pos - Vector2(150, 30), Vector2(300, 65))
+		if live and not done:
 			draw_rect(r.grow(6), Color(1, .78, .31, .32 + .15 * sin(Time.get_ticks_msec() * .004)))
-		elif cleared:
-			status = "Cleared"
-		elif passed:
-			status = "Passed"
 		panel(r, hue)
-		label(title, pos.x, pos.y - 2, 20, PAPER if live else hue, true)
-		label(status, pos.x, pos.y + 22, 15, hue, true)
-		if live:
-			button(r.expand(pos - Vector2(0, 118)), ["town", place], "")
+		label("[%d]   %s" % [g.PLACES.find(place) + 1, place], pos.x, pos.y - 2, 20, PAPER if live else DIM, true)
+		label(place_status(place), pos.x, pos.y + 22, 15, hue, true)
+		button(r.expand(pos - Vector2(0, 118)), ["town", place], "")
 	panel(Rect2(18, 123, 325, 144))
-	label("ROUTE    /    %d OF 5" % g.trail.size(), 180, 158, 19, GOLD, true)
-	var note = ["Choose your first dungeon.", "Choose one stop.", "Enter the Pump House.",
-		"Choose an elite or safe path.", "Challenge the Bell Diver.", "Saltglass Reach complete!"][g.trail.size()]
-	if g.hp.max() <= 0 and choices and "Ore Barge" not in choices:
+	label("REACH    /    %d OF %d OPEN" % [g.routes().size(), g.PLACES.size()], 180, 158, 19, GOLD, true)
+	var note = "Pick a location or press its number."
+	if g.hp.max() <= 0:
 		note = "Rest at the Inn before leaving."
 	label(note, 180, 196, 16, PAPER, true)
-	label("Switching resets unfinished floors." if choices else "Return to Hearthwatch.", 180, 232, 15, CYAN, true)
+	label("Every visit is generated fresh.", 180, 232, 15, CYAN, true)
 	panel(Rect2(1238, 16, 346, 158))
 	label("AUTO SALVAGE   /   %d metal" % g.materials, 1411, 50, 17, GOLD, true)
 	town_button(Rect2(1256, 66, 310, 50), "S   /   " + g.FILTERS[g.salvage], "salvage")
 	label("New drops including boss loot", 1411, 147, 15, PAPER, true)
-	town_button(Rect2(12, 820, 270, 68), "Esc   /   Hearthwatch", "cancel")
+	town_button(Rect2(12, 820, 270, 68), "Esc   /   Hearthwatch", "close")
 	panel(Rect2(1290, 822, 300, 66))
 	label("Day %d   •   %d gold" % [g.day, g.gold], 1440, 862, 20, GOLD, true)
+	if g.chosen:
+		level_picker(g.chosen)
+	if g.notice > 0:
+		panel(Rect2(300, 826, 975, 58))
+		label(g.message, 787, 862, 18, PAPER, true)
 	draw_set_transform(Vector2.ZERO)
 	for h in hits:
 		h[0] = Rect2(offset + h[0].position * z, h[0].size * z)
+
+
+# A dungeon's levels: rating, lock, and who in the party would refuse.
+func level_picker(place):
+	draw_rect(Rect2(0, 0, 1600, 900), Color(0, 0, 0, .6))
+	# Clicking outside the picker closes it.
+	button(Rect2(0, 0, 1600, 900), ["town", "cancel"], "")
+	panel(Rect2(450, 170, 700, 520))
+	label(place.to_upper() + "     /     CHOOSE A LEVEL", 800, 224, 22, GOLD, true)
+	var titles = g.BEACON_TITLES if place == "Beacon Stair" else g.TITLES
+	for n in range(1, g.Layout.FLOORS + 1):
+		var r = Rect2(480, 186 + n * 72, 640, 62)
+		var rating = g.rating(place, n)
+		var open = n <= g.deepest[place]
+		var refused = g.refusers(rating)
+		var half = g.party.filter(func(id): return id >= 0 and g.rate(id, rating) == .5)
+		var ready = open and refused.is_empty()
+		var hue = GOLD if ready else (RED if open else DIM)
+		var status = "Rating %d" % rating
+		if n == g.Layout.FLOORS:
+			status += "   •   Boss"
+		if not open:
+			status += "   •   Locked until level %d is complete" % (n - 1)
+		elif refused:
+			status += "   •   Refused by " + g.names(refused)
+		elif half:
+			status += "   •   Half XP for " + g.names(half)
+		else:
+			status += "   •   Full XP"
+		var hover = r.has_point(get_local_mouse_position())
+		draw_rect(r, Color("304247") if hover and ready else Color("211d20"))
+		draw_rect(r, hue, false, 1)
+		label("[%d]   Level %d   •   %s" % [n, n, titles[n - 1]], r.position.x + 22, r.position.y + 27, 19, PAPER if ready else DIM)
+		label(status, r.position.x + 22, r.position.y + 50, 15, hue)
+		button(r, ["town", "level%d" % n], "")
+	label("1–5   Choose a level     •     Esc   Back to the map", 800, 662, 16, CYAN, true)
+
+
+# The stair of a completed level: go on, return, or keep exploring.
+func onward_box():
+	hits.clear()
+	var n = g.depth + 1
+	var risk = ""
+	if g.carried > 0:
+		risk = "%d gold carried   •   A fallen party loses %d%% of it" % [g.carried, roundi(g.WIPE_LOSS * 100)]
+	overlay(
+		"Level %d complete" % n,
+		[
+			"Level %d is unlocked for every future visit." % (n + 1) if g.state.fresh else "Level %d is open." % (n + 1),
+			"Go on as you stand, or return to Hearthwatch without penalty.",
+			risk,
+			""
+		]
+	)
+	town_button(
+		Rect2(size * .5 + Vector2(-345, 55), Vector2(210, 52)), "Stay   •   Esc", "cancel",
+		"Keep exploring this level   •   Come back to the stair to choose"
+	)
+	town_button(
+		Rect2(size * .5 + Vector2(-105, 55), Vector2(210, 52)), "Return   •   X", "return",
+		"Back to Hearthwatch   •   No retreat penalty"
+	)
+	town_button(
+		Rect2(size * .5 + Vector2(135, 55), Vector2(210, 52)), "Level %d   •   Enter" % (n + 1), "onward",
+		"Level %d is generated fresh   •   Health, bars and supplies carry over" % (n + 1), CYAN
+	)
 
 
 func hero_art(r, face, tint = Color.WHITE):
@@ -1512,7 +1590,7 @@ func guild_upgrades():
 	label("SETTLEMENT UPGRADES", 612, 690, 17, GOLD)
 	for n in 3:
 		var x = 610 + n * 297
-		var unlocked = g.trail.size() >= [1, 3, 4][n]
+		var unlocked = g.milestone(n)
 		panel(Rect2(x, 702, 288, 116), CYAN if n in g.upgrades else DIM)
 		label(g.BUILDINGS[n], x + 144, 730, 18, PAPER, true)
 		label(["Bench earns 50% XP", "Draughts restore 55 HP", "A gem, sockets for +2"][n], x + 144, 754, 14, GOLD, true)
@@ -1520,7 +1598,7 @@ func guild_upgrades():
 		if n == 2 and n in g.upgrades:
 			town_button(r, "Socket selected relic", "socket")
 		elif n in g.upgrades or not unlocked:
-			label("Active" if unlocked else "Opens after " + ["first dungeon", "Pump House", "Kiln or Vault"][n], x + 144, 792, 14, CYAN if unlocked else DIM, true)
+			label("Active" if unlocked else "Opens after " + ["a dungeon’s level 1", "Pump House", "Kiln or Vault"][n], x + 144, 792, 14, CYAN if unlocked else DIM, true)
 		else:
 			town_button(r, "Upgrade   •   %d gold" % g.PRICES[n], "build" + str(n))
 
@@ -1546,7 +1624,7 @@ func settlement():
 	)
 	var buildings = [
 		[Rect2(145, 113, 577, 296), "guild", "Guild Hall   •   Recruit adventurers and manage the party"],
-		[Rect2(940, 166, 399, 344), "rest", "Inn   •   Free rest resets an unfinished dungeon"],
+		[Rect2(940, 166, 399, 344), "rest", "Inn   •   Free rest restores health, energy and stress"],
 		[Rect2(1074, 535, 469, 206), "repair", "Blacksmith   •   %d metal available   •   Repair for %d gold after metal" % [g.materials, maxi(0, g.wear - 5 * g.materials)]]
 	]
 	for b in buildings:
@@ -1566,7 +1644,7 @@ func settlement():
 	town_button(Rect2(579, 736, 442, 49), guild_title, "guild", "Recruits, party, perks and settlement upgrades", CYAN)
 	panel(Rect2(524, 548, 552, 181))
 	label(
-		("SALTGLASS REACH" if not g.floors else g.dungeon.to_upper() + "     /     " + ("COMPLETE" if g.won else "FLOOR " + str(g.depth + 1))),
+		"SALTGLASS REACH     /     %d OF %d OPEN" % [g.routes().size(), g.PLACES.size()],
 		800,
 		581,
 		19,
@@ -1586,8 +1664,8 @@ func settlement():
 		)
 	label(
 		(
-			"Party Lv %d    •    %d XP    •    Fatigue %d%%    •    Gear %d%%"
-			% [g.level, g.xp, g.fatigue, 100 - g.wear]
+			"Party Lv %s    •    Fatigue %d%%    •    Gear %d%%"
+			% [party_levels(), g.fatigue, 100 - g.wear]
 		),
 		800,
 		686,
@@ -1616,8 +1694,8 @@ func settlement():
 	)
 	var ready = g.party_ready()
 	town_button(
-		Rect2(1288, 815, 278, 60), ("Reach map" if ready else "Party not ready") if g.routes() else "Reach complete",
-		"map", "Enter   •   Choose a route and set automatic salvage" if ready else g.RECRUIT_HINT, CYAN if ready else DIM
+		Rect2(1288, 815, 278, 60), "Reach map" if ready else "Party not ready",
+		"map", "Enter   •   Choose a location and set automatic salvage" if ready else g.RECRUIT_HINT, CYAN if ready else DIM
 	)
 	draw_set_transform(Vector2.ZERO)
 	# The settlement is authored against a fixed aspect ratio.
@@ -1632,14 +1710,8 @@ func confirm_box():
 		"leave":
 			lines = [
 				"Retreat to Hearthwatch?",
-				"Keep loot and dungeon progress. Gain fatigue and gear wear.",
-				"Return without resting to resume here."
-			]
-		"rest":
-			lines = [
-				"Rest at the Inn?",
-				"Restore everyone. Regenerate every floor and reset enemies.",
-				"Collected loot stays yours. Claimed rewards stay spent."
+				"%s is unfinished. Gain stress, fatigue and gear wear." % g.place_name(),
+				"Keep what you found. The next visit is generated fresh."
 			]
 		"seed":
 			lines = [
@@ -1668,9 +1740,9 @@ func dungeon_map(big):
 	if big:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, .76))
 		panel(Rect2(c - Vector2(450, 392), Vector2(900, 784)))
-		label("F%d   /   " % (g.depth + 1) + g.zone(), c.x, c.y - 339, 28, GOLD, true)
+		label(("Level %d   /   " % (g.depth + 1) if g.dungeon in g.STARTS else "") + g.zone(), c.x, c.y - 339, 28, GOLD, true)
 		label(
-			"▲ Up    ▼ Down    ◆ Treasure    K Key    P Plate    × Gate    • Enemy",
+			"▲ Entrance    ▼ Stair on    ◆ Treasure    K Key    P Plate    × Gate    • Enemy",
 			c.x,
 			c.y + 329,
 			18,

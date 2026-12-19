@@ -4,6 +4,10 @@ const Layout = preload("res://scripts/layout.gd")
 const TITLES = ["The Drowned Lock", "The Weigh House", "The Sluice Rows", "The Deep Cells", "Gaoler’s Vault"]
 const BEACON_TITLES = ["Shutter Hall", "The Lantern Walk", "The Oil Store", "The Lens Gallery", "Twin Lights"]
 const STARTS = ["Brine Cells", "Beacon Stair"]
+# Every location on the Reach map, in the order of their number keys.
+const PLACES = ["Brine Cells", "Beacon Stair", "Ore Barge", "Fog Buoy", "Stranded Crew", "Pump House", "Glass Kiln", "Salt Vault", "The Tide Bell"]
+# The map's connections. Clearing a location once opens every location it
+# leads to for the rest of the campaign.
 const PATHS = {
 	"Brine Cells": ["Ore Barge", "Fog Buoy"],
 	"Beacon Stair": ["Fog Buoy", "Stranded Crew"],
@@ -11,29 +15,75 @@ const PATHS = {
 	"Pump House": ["Glass Kiln", "Salt Vault"],
 	"Glass Kiln": ["The Tide Bell"], "Salt Vault": ["The Tide Bell"], "The Tide Bell": []
 }
-const STOPS = ["Ore Barge", "Fog Buoy", "Stranded Crew"]
 const BATTLES = ["Fog Buoy", "Stranded Crew"]
 const ARENAS = ["Pump House", "Glass Kiln", "Salt Vault", "The Tide Bell", "Fog Buoy", "Stranded Crew"]
 const ZONES = ["Valve Junction", "The Mirror Floor", "Crystal Passage", "Flooded Belfry", "Fog Buoy", "Stranded Crew"]
 const GOALS = ["Break the Pumpwright’s call", "Defeat both glassworkers", "Break the Warden’s armor", "Watch the bell for a sweep", "Silence the Wicklings", "Clear the deck to rescue the crew"]
-var trail = []
+
+# Difficulty ratings. A dungeon's levels are rated by their number, 1 to 5;
+# these are the single-fight locations. The Ore Barge holds no fight.
+const RATINGS = {"Fog Buoy": 2, "Stranded Crew": 2, "Pump House": 3, "Glass Kiln": 4, "Salt Vault": 4, "The Tide Bell": 6}
+# A hero this many levels above a rating refuses to go. One level above earns
+# half XP.
+const REFUSE = 2
+# Rewards. XP is sized so one full clear of a rated location is worth about
+# 200 to 250 XP to a hero at the full rate, mostly from the objective or the
+# winning fight, so two or three clears earn a level.
+const XP_PER_LEVEL = 500
+const FOE_XP = 4
+const FOE_GOLD = 8
+const CACHE_XP = 10
+const CACHE_GOLD = 32
+const OBJECTIVE_XP = 150
+const OBJECTIVE_GOLD = 20
+const ARENA_XP = 220
+const ARENA_GOLD = 24
+const BOSS_XP = 280
+# Gold grows by this share per rating above 1.
+const GOLD_STEP = .25
+# Provisional: a fallen party loses this share of the gold it found on the
+# outing. Only gold is at risk for now; XP, relics, metal, gems and draughts are
+# always kept.
+const WIPE_LOSS = .5
+# Provisional, pending a balance pass: ordinary monsters on generated dungeon
+# levels gain this share of life and of damage per rating above 1. Bosses and
+# arenas keep their authored stats.
+const TOUGHER = .2
+const FIERCER = .2
+
 var upgrades = []
 var gems = 0
 const FILTERS = ["Keep all", "Salvage power 3–4", "Salvage power 3–6", "Salvage all"]
 var dungeon = "Brine Cells"
-var stop = ""
 var materials = 0
 var salvage = 0
+# Deepest unlocked level of each dungeon, counted from 1.
+var deepest = {"Brine Cells": 1, "Beacon Stair": 1}
+# Locations cleared at least once: a dungeon once its first level's objective
+# is done, an arena once its fight is won, the Ore Barge once visited.
+var beaten = []
+# Once-per-campaign rewards already given: relic sources, the crew and gems.
+var claimed = []
+# Practice gained per location, level and foe. It does not refill on replays.
+var practiced = {}
+# The Ore Barge has metal until it is taken, then refills when the party next
+# completes a rated objective.
+var barge = true
+# Every level and arena entered from town is generated fresh from this count.
+var outing = 0
+# The dungeon whose level picker is open on the Reach map.
+var chosen = ""
 
 # Everything a save holds. There is one save format: SAVE_VERSION.
-const SAVE_VERSION = 1
+const SAVE_VERSION = 2
 const FIELDS = [
 	"careers", "party", "recruits", "items", "equipment", "supplies",
-	"world_seed", "revision", "depth", "floors", "tile", "facing", "order",
+	"world_seed", "outing", "depth", "state", "tile", "facing", "order",
 	"hp", "energy", "mana", "venom", "cooldown", "cast_cd", "charges", "alternate", "smoke",
-	"gold", "potions", "wear", "xp", "level", "bag", "paid", "fatigue",
+	"gold", "carried", "potions", "wear", "bag", "fatigue",
 	"won", "home", "shield", "guardian", "day", "report", "journal", "speed",
-	"trail", "upgrades", "gems", "dungeon", "stop", "materials", "salvage"
+	"upgrades", "gems", "dungeon", "materials", "salvage",
+	"deepest", "beaten", "claimed", "practiced", "barge"
 ]
 const BASE_HP = [100, 76, 52, 68, 74]
 const STATS = [
@@ -44,8 +94,6 @@ const STATS = [
 	[38, 49, 37, 35, 39, 37, 43]
 ]
 const PRIMARY = [0, 1, 3, 4, 1]
-# Levels are rare. Each one takes more than the last: 500 XP for the second,
-# 1,000 more for the third, 1,500 more for the fourth.
 const LEVEL_HP = 10
 const LEVEL_POWER = 2
 # Every hired adventurer, in hiring order. A career's index is its identity:
@@ -60,21 +108,21 @@ var equipment = []
 var sheet = false
 var focused = 0
 var world_seed = randi_range(10000, 99999)
-var revision = 0
+# Level index within the dungeon, 0 for level 1. Arenas use 0.
 var depth = 0
-var floors = []
+# The level or arena in progress. Empty in town.
 var state = {}
 var home = true
 var won = false
 var gold = 40
+# Gold found on the current outing, at risk until the party is home.
+var carried = 0
 const DRAUGHT = "Draught"
 const SMOKE = "Smoke"
 const SUPPLY_TYPES = [DRAUGHT, SMOKE, ""]
 var supplies = []
 var used_supplies = {}
 var potions = 3
-var xp = 0
-var paid = {}
 var bag = []
 var hazard
 var trigger_tile
@@ -111,19 +159,43 @@ func _exit_tree():
 	combat_log.finish(self, "quit")
 
 
+# Generate the current level or arena fresh. Each call draws a new layout.
 func build():
-	floors = []
+	outing += 1
 	if dungeon in ARENAS:
-		var arena = Layout.arena(dungeon)
-		floors.append(arena)
-		return Layout.valid(arena)
-	for d in Layout.FLOORS:
-		var f = Layout.make(world_seed + revision * 100003, d, dungeon == "Beacon Stair")
-		if not Layout.valid(f):
-			push_error("Invalid layout at seed " + str(world_seed))
-			return false
-		floors.append(f)
+		state = Layout.arena(dungeon)
+		return Layout.valid(state)
+	state = Layout.make(world_seed + outing * 100003, depth, dungeon == "Beacon Stair")
+	if not Layout.valid(state):
+		push_error("Invalid layout at seed %d, outing %d" % [world_seed, outing])
+		return false
+	if not Layout.boss(state):
+		for foe in state.foes:
+			foe[2] = roundi(foe[2] * (1. + TOUGHER * (rating() - 1)))
 	return true
+
+
+# Damage multiplier for the current level's ordinary monsters.
+func might():
+	return 1. if final() else 1. + FIERCER * (rating() - 1)
+
+
+# The rating of a location, or of one of a dungeon's levels.
+func rating(place = dungeon, n = depth + 1):
+	return n if place in STARTS else RATINGS[place]
+
+
+# The last stop of an outing: a dungeon's boss level or an arena.
+func final():
+	return dungeon in ARENAS or Layout.boss(state)
+
+
+func open(place):
+	return place in STARTS or PATHS.keys().any(func(p): return p in beaten and place in PATHS[p])
+
+
+func routes():
+	return PLACES.filter(open)
 
 
 func stash():
@@ -180,6 +252,7 @@ func dispose():
 	full_map = false
 	sheet = false
 	dialog = ""
+	chosen = ""
 	done = ""
 	notice = 0
 	engaged = false
@@ -225,12 +298,11 @@ func clear_landing():
 			e.sprite.position = e.pos
 
 
-func enter(d, p, orientation):
+# Put the party into the current level at p.
+func enter(p, orientation):
 	dispose()
 	home = false
-	depth = d
-	state = floors[d]
-	if p in [start(), down()] and dungeon not in BATTLES:
+	if p == start() and dungeon not in BATTLES:
 		state.landing = p
 	tile = p
 	facing = orientation
@@ -258,6 +330,8 @@ func enter(d, p, orientation):
 			var spec = state.foes[i]
 			spawn(spec[0], spec[1], spec[2], 0.)
 			enemies.back().reward = i
+	for e in enemies:
+		e.might = might()
 	if state.get("landing") == tile:
 		clear_landing()
 	for e in enemies:
@@ -269,49 +343,68 @@ func enter(d, p, orientation):
 	detect()
 
 
-func row_of(place):
+func refusers(r):
+	return party.filter(func(id): return id >= 0 and level_of(careers[id].xp) >= r + REFUSE)
+
+
+func names(ids):
+	return names_of(ids.map(hero_name))
+
+
+func place_name(place = dungeon, n = depth + 1):
+	return "%s level %d" % [place, n] if place in STARTS else place
+
+
+# Why the party will not set out for a location or level, or "" if it will.
+func refusal(place, n = 1):
+	if not open(place):
+		return "%s is locked   •   Clear a location that leads there" % place
+	if place in STARTS and n > deepest[place]:
+		return "%s is locked   •   Complete level %d first" % [place_name(place, n), n - 1]
+	var who = refusers(rating(place, n))
+	if who:
+		return "%s %s   •   %s is beneath them" % [names(who), "refuses" if who.size() == 1 else "refuse", place_name(place, n)]
+	return ""
+
+
+# A location picked on the Reach map. Dungeons open the level picker.
+func choose(place):
+	if not open(place):
+		chosen = ""
+		return tell(refusal(place))
 	if place in STARTS:
-		return 0
-	if place in STOPS:
-		return 1
-	if place == "Pump House":
-		return 2
-	return 4 if place == "The Tide Bell" else 3
+		chosen = place
+	else:
+		chosen = ""
+		visit(place)
 
 
-func routes():
-	return STARTS if trail.is_empty() else PATHS[trail.back()]
-
-
-func reset_floors():
-	if floors:
-		revision += 1
-	floors = []
-	state = {}
-	depth = 0
-
-
-func visit(place):
-	if not home or place not in routes():
+# From the Reach map. Dungeons take a level, counted from 1.
+func visit(place, n = 1):
+	if not home or place not in PLACES:
 		return
-	if place != "Ore Barge":
-		if not party_ready():
-			return tell(RECRUIT_HINT)
-		if hp.max() <= 0:
-			return tell("Rest at the Inn to recover")
-		if dungeon != place:
-			reset_floors()
-			dungeon = place
-			won = false
-			cleared = false
-		depart()
-		return
+	if place == "Ore Barge":
+		return unload()
+	if not open(place) or (place in STARTS and n > deepest[place]):
+		return tell(refusal(place, n))
+	dungeon = place
+	depth = n - 1 if place in STARTS else 0
+	depart()
 
-	stop = place
-	trail.append(place)
+
+func unload():
+	if not open("Ore Barge"):
+		return tell(refusal("Ore Barge"))
+	if "Ore Barge" not in beaten:
+		beaten.append("Ore Barge")
 	dialog = ""
-	materials += 8
-	report = "Ore Barge   •   +8 metal for repairs"
+	chosen = ""
+	if barge:
+		barge = false
+		materials += 8
+		report = "Ore Barge   •   +8 metal for repairs"
+	else:
+		report = "Ore Barge   •   Empty until the party completes a rated objective"
 	save_trip("auto")
 
 
@@ -329,8 +422,9 @@ func rescue_crew():
 	return "%s the Ranger joins %s with 100 XP" % [c.name, "the party" if id in party else "the bench"]
 
 
+# Set out from town into the current dungeon level or arena, generated fresh.
 func depart():
-	if not home or won:
+	if not home:
 		return
 	if not party_ready():
 		tell(RECRUIT_HINT)
@@ -338,15 +432,34 @@ func depart():
 	if hp.max() <= 0:
 		tell("Rest at the Inn to recover")
 		return
-	if floors.is_empty() and not build():
+	var reason = refusal(dungeon, depth + 1)
+	if reason:
+		tell(reason)
+		return
+	won = false
+	cleared = false
+	carried = 0
+	if not build():
 		return
 	# Race, portrait and attributes lock once a hero has been on an expedition.
 	for id in party:
 		careers[id].veteran = true
-	var pos = floors[depth].get(
-		"retry", Layout.START + Vector2i.UP if dungeon in BATTLES else Layout.start(floors[depth])
-	)
-	enter(depth, pos, floors[depth].get("direction", 0))
+	enter(Layout.START + Vector2i.UP if dungeon in BATTLES else start(), 0)
+	save_trip("auto")
+
+
+# Go on from a completed level into the next one, generated fresh. The party
+# keeps its health, bars, cooldowns and supplies, as on any stair.
+func onward():
+	if home or not won or final():
+		return
+	dialog = ""
+	depth += 1
+	won = false
+	cleared = false
+	if not build():
+		return
+	enter(start(), 0)
 	save_trip("auto")
 
 
@@ -357,44 +470,26 @@ func leave(defeat = false):
 		return tell("Disengage before leaving")
 	if defeat:
 		combat_log.finish(self, "defeat")
-	state.retry = tile
-	state.direction = facing
-	stash()
-	var result = "Retreated   •   Dungeon progress preserved"
-	if won:
-		if dungeon not in trail:
-			trail.append(dungeon)
-		result = dungeon + " cleared   •   Choose the next stop on the Reach map"
-		if dungeon in BATTLES and not stop:
-			stop = dungeon
-			if dungeon == "Stranded Crew":
-				result = "Crew rescued   •   " + rescue_crew()
-			else:
-				potions += 3
-				result = "Fog Buoy secured   •   +3 draughts"
-		elif dungeon == "The Tide Bell":
-			result = "Bell Diver defeated   •   Saltglass Reach complete"
-		elif dungeon == "Pump House":
-			result = "Pump House cleared   •   Apothecary available at the Guild"
-		elif dungeon in STARTS:
-			result = dungeon + " cleared   •   Training Grounds available at the Guild"
-	else:
+	var result = state.news if won else "Retreated   •   %s unfinished" % place_name()
+	if defeat or not won:
 		for i in 4:
 			var c = careers[identity(i)]
 			c.stress = mini(100, c.stress + (30 if defeat else 12))
 		fatigue = min(100, fatigue + (35 if defeat else 15))
 		wear = min(100, wear + (38 if defeat else 7))
 		if defeat:
-			result = "Party fallen   •   Recover at the Inn"
+			var lost = floori(carried * WIPE_LOSS)
+			gold -= lost
+			result = "Party fallen" + ("   •   Lost %d gold" % lost if lost else "") + "   •   Recover at the Inn"
+		elif dungeon in BATTLES:
+			result = "Escaped   •   Retry the fight from the Reach map"
+	carried = 0
 	day += 1
 	refresh_recruits()
 	report = result
 	dispose()
 	home = true
-	if dungeon in BATTLES and not won:
-		reset_floors()
-		if not defeat:
-			report = "Escaped   •   Choose a stop or retry the fight"
+	state = {}
 	shield = 0.
 	if defeat:
 		cooldown.fill(0)
@@ -419,8 +514,6 @@ func rest():
 	day += 1
 	refresh_recruits()
 	fatigue = 0
-	if not won:
-		reset_floors()
 	report = "Party rested   •   Health and energy restored"
 	save_trip("auto")
 
@@ -429,63 +522,140 @@ func node_key(place, key):
 	return place + "/" + key
 
 
+# Each settlement upgrade opens after a milestone on the Reach map.
+func milestone(n):
+	return [
+		STARTS.any(func(p): return p in beaten),
+		"Pump House" in beaten,
+		"Glass Kiln" in beaten or "Salt Vault" in beaten
+	][n]
+
+
+# Share of XP a hero earns at a rating: full up to it, half one level above.
+func rate(id, r):
+	var over = level_of(careers[id].xp) - r
+	return 1. if over <= 0 else (.5 if over < REFUSE else 0.)
+
+
+# Pay gold and XP, and the relic the first time this source gives one. Every
+# visit pays again: levels are generated fresh, so each source pays once a
+# visit. Relics never repeat.
 func reward(id, coins, points, item = ""):
 	var k = node_key(dungeon, "%d/%s" % [depth, id])
-	if paid.has(k):
-		return false
-	paid[k] = true
+	var r = rating()
+	coins = roundi(coins * (1. + GOLD_STEP * (r - 1)))
 	gold += coins
-	var rose = false
-	xp += points
-	level = level_of(xp)
+	carried += coins
+	var risen = []
 	if 0 in upgrades:
 		for bid in bench():
 			var reserve = careers[bid]
 			var prior = level_of(reserve.xp)
-			reserve.xp += points / 2
+			reserve.xp += roundi(points * .5 * rate(bid, r))
 			if reserve.get("hp", 0) > 0:
 				reserve.hp += LEVEL_HP * (level_of(reserve.xp) - prior)
 	for i in 4:
 		var c = careers[identity(i)]
 		var before = level_of(c.xp)
-		c.xp += points
+		c.xp += roundi(points * rate(identity(i), r))
 		var gained = LEVEL_HP * (level_of(c.xp) - before)
 		HP[i] += gained
 		if hp[i] > 0:
 			hp[i] += gained
 		if gained:
-			rose = true
+			risen.append(identity(i))
 	if item and item != "Healing draught":
-		var power = 3 + abs(hash([world_seed, k])) % 5
-		if item == "Tide Crown":
-			power = 10
-		elif item == "Kilnheart":
-			power = 8
-		if salvage == 3 or power <= [0, 4, 6, 7][salvage]:
-			materials += power
-			item += " salvaged   +%d metal" % power
+		if k in claimed:
+			item = ""
 		else:
-			bag.append(item)
-			items.append({"name": item, "power": power, "guard": item in ["Breakwater", "Salt Prism"]})
-			for pid in party:
-				if equipment[pid] < 0:
-					equipment[pid] = items.size() - 1
-					break
+			claimed.append(k)
+			var power = 3 + abs(hash([world_seed, k])) % 5
+			if item == "Tide Crown":
+				power = 10
+			elif item == "Kilnheart":
+				power = 8
+			if salvage == 3 or power <= [0, 4, 6, 7][salvage]:
+				materials += power
+				item += " salvaged   +%d metal" % power
+			else:
+				bag.append(item)
+				items.append({"name": item, "power": power, "guard": item in ["Breakwater", "Salt Prism"]})
+				for pid in party:
+					if equipment[pid] < 0:
+						equipment[pid] = items.size() - 1
+						break
 	tell(("%s   •   " % item if item else "") + "+%d gold   •   +%d XP" % [coins, points])
-	if rose:
-		log_event("The party reaches level %d" % level)
-		tell("Level %d!   •   Stronger, tougher, and a perk waits at the Guild" % level)
+	if risen:
+		var line = "%s %s a new level" % [names(risen), "reaches" if risen.size() == 1 else "reach"]
+		log_event(line)
+		tell(line + "   •   A perk waits at the Guild")
 		sound(880)
-	return true
+
+
+# The current level's objective, boss or fight is done. Pays the completion
+# reward once this visit, unlocks what it opens, and grants any
+# once-per-campaign reward still unclaimed.
+func complete(kind = -1):
+	if won:
+		return
+	won = true
+	cleared = true
+	barge = true
+	var was_open = routes()
+	var first = dungeon not in beaten
+	if first:
+		beaten.append(dungeon)
+	var news = "%s complete" % place_name()
+	if dungeon in BATTLES:
+		reward("battle", ARENA_GOLD, ARENA_XP)
+		if dungeon == "Stranded Crew":
+			news = "Crew rescued"
+			if "crew" not in claimed:
+				claimed.append("crew")
+				news += "   •   " + rescue_crew()
+		else:
+			potions += 3
+			news = "Fog Buoy secured   •   +3 draughts"
+	elif kind >= 0:
+		var elite = kind in [6, 8]
+		var points = BOSS_XP if dungeon in STARTS or dungeon == "The Tide Bell" else ARENA_XP
+		reward("boss", 180 if elite else 125, points, DROPS[kind])
+		if kind == 7 and "gems" not in claimed:
+			claimed.append("gems")
+			gems += 3
+			news += "   •   +3 gems"
+		if dungeon == "The Tide Bell" and first:
+			news = "Bell Diver defeated   •   Saltglass Reach complete"
+		elif dungeon == "Pump House" and first:
+			news += "   •   Apothecary available at the Guild"
+		elif dungeon in ["Glass Kiln", "Salt Vault"] and first and not ("Glass Kiln" in beaten and "Salt Vault" in beaten):
+			news += "   •   Jeweler available at the Guild"
+	else:
+		reward("objective", OBJECTIVE_GOLD, OBJECTIVE_XP)
+		# A replay finds the next level already open and announces nothing.
+		state.fresh = deepest[dungeon] < depth + 2
+		deepest[dungeon] = maxi(deepest[dungeon], depth + 2)
+		if first and STARTS.all(func(p): return p == dungeon or p not in beaten):
+			news += "   •   Training Grounds available at the Guild"
+		elif state.fresh:
+			news += "   •   Level %d unlocked" % (depth + 2)
+	var opened = routes().filter(func(p): return p not in was_open)
+	if opened:
+		news += "   •   " + names_of(opened) + (" opens" if opened.size() == 1 else " open")
+	state.news = news
+
+
+func names_of(list):
+	if list.size() < 2:
+		return "".join(list)
+	return ", ".join(list.slice(0, -1)) + " and " + list.back()
 
 
 func victory():
 	super()
 	fatigue = mini(100, fatigue + 2)
 	if dungeon in BATTLES and not won and hp.max() > 0 and not enemies.any(func(e): return e.hp > 0):
-		won = true
-		cleared = true
-		reward("battle", 24, 60)
+		complete()
 		tell("Victory   •   X to return to Hearthwatch")
 
 
@@ -496,18 +666,10 @@ func on_kill(e):
 		if e.kind == 6 and enemies.any(func(f): return f.kind == 6 and f.hp > 0):
 			tell("The surviving glassworker burns brighter   •   +13 damage")
 			return
-		won = true
-		cleared = true
-		if e.kind == 7:
-			gems += 3
-		var elite = e.kind in [6, 8]
-		# The boss of a full dungeon carries most of its XP: beating one is
-		# what takes a new party to level 2.
-		var points = 400 if dungeon in STARTS else (150 if elite else 100)
-		reward("boss", 180 if elite else 125, points, DROPS[e.kind])
+		complete(e.kind)
 		sound(880)
 	elif e.reward >= 0:
-		reward(str(e.reward), 8, 20)
+		reward(str(e.reward), FOE_GOLD, FOE_XP)
 	wear = min(100, wear + 1)
 
 
@@ -536,8 +698,10 @@ func remove_mark(p):
 
 
 func objective():
+	if won and final():
+		return "X   Return to Hearthwatch"
 	if won:
-		return "X   Extract to Hearthwatch"
+		return "Level complete   •   F at the stair to go on   •   X to return"
 	if dungeon in ARENAS:
 		return GOALS[ARENAS.find(dungeon)]
 	if Layout.boss(state):
@@ -571,10 +735,8 @@ func hint():
 		return "F   Test the gate"
 	if kind == "chest" or kind == "secret":
 		return "F   Open chest"
-	if tile == down() and depth + 1 < floors.size():
-		return ("F   Climb to floor " if dungeon == "Beacon Stair" else "F   Descend to floor ") + str(depth + 2)
-	if tile == start() and depth > 0:
-		return "F   Return to floor " + str(depth)
+	if tile == down() and not final():
+		return "F   Go on to level %d or return" % (depth + 2) if won else "F   Take the stair   •   Completes level %d" % (depth + 1)
 	return objective()
 
 
@@ -606,18 +768,11 @@ func interact():
 			tell(objective())
 	elif kind in ["chest", "secret"]:
 		collect(p)
-	elif (tile == down() and depth + 1 < floors.size()) or (tile == start() and depth > 0):
-		if engaged:
-			return tell("Finish the fight before changing floors")
-		var descending = tile == down()
-		var to = floors[depth + 1 if descending else depth - 1]
-		stash()
-		enter(
-			depth + 1 if descending else depth - 1,
-			Layout.start(to) if descending else Layout.down(to),
-			0 if descending else 2
-		)
-		save_trip("auto")
+	elif tile == down() and not final():
+		# Reaching the way on completes the level. The choice can be put off
+		# and taken up again here without a second payout.
+		complete()
+		dialog = "onward"
 	else:
 		tell(hint())
 
@@ -642,16 +797,14 @@ func collect(p):
 		unseal()
 	elif kind in ["chest", "secret"]:
 		remove_mark(p)
-		var found = reward(
+		reward(
 			kind,
-			32,
-			10,
-			# Every other floor hides a relic. The rest hide a second draught.
+			CACHE_GOLD,
+			CACHE_XP,
+			# Every other level hides a relic. The rest hide a second draught.
 			["Tideglass", "Copper seal"][depth / 2 % 2] if kind == "secret" and depth % 2 else "Healing draught"
 		)
-		if not found:
-			tell("Already claimed on this expedition")
-		elif kind == "chest" or depth % 2 == 0:
+		if kind == "chest" or depth % 2 == 0:
 			potions += 1
 		sound(880)
 
@@ -961,17 +1114,14 @@ func stat_roll(c, roll):
 	return values
 
 
+# Every level takes the same XP_PER_LEVEL.
 static func level_of(points):
-	var n = 1
-	while points >= 250 * n * (n + 1):
-		n += 1
-	return n
+	return 1 + points / XP_PER_LEVEL
 
 
 # XP still needed for the next level.
 static func to_next(points):
-	var n = level_of(points)
-	return 250 * n * (n + 1) - points
+	return XP_PER_LEVEL - points % XP_PER_LEVEL
 
 
 func pending_perk(id):
@@ -1031,7 +1181,7 @@ func guild_action(cmd):
 		order[at] = other
 	elif cmd.begins_with("build"):
 		var n = int(cmd.right(1))
-		if trail.size() < [1, 3, 4][n] or n in upgrades:
+		if not milestone(n) or n in upgrades:
 			return
 		if gold < PRICES[n]:
 			return tell("Not enough gold")
@@ -1117,8 +1267,11 @@ func roster():
 func service(cmd):
 	if dialog == "guild" and cmd != "cancel":
 		return guild_action(cmd)
-	if dialog == "map" and cmd in routes():
-		return visit(cmd)
+	if dialog == "map":
+		if cmd in PLACES:
+			return choose(cmd)
+		if cmd.begins_with("level") and chosen:
+			return visit(chosen, int(cmd.substr(5)))
 	match cmd:
 		"guild":
 			editing_name = false
@@ -1135,20 +1288,18 @@ func service(cmd):
 		"map":
 			if not party_ready():
 				return tell(RECRUIT_HINT)
+			chosen = ""
 			dialog = "map"
 		"salvage":
 			salvage = (salvage + 1) % FILTERS.size()
 			save_trip("auto")
 		"rest":
-			if floors and not won:
-				dialog = "rest"
-			else:
-				rest()
+			rest()
 		"confirm":
 			var action = dialog
 			dialog = ""
-			if action == "rest":
-				rest()
+			if action == "onward":
+				onward()
 			elif action == "leave":
 				leave()
 			elif action == "seed" and seed_text:
@@ -1163,7 +1314,19 @@ func service(cmd):
 				replacement.save_trip("auto")
 				queue_free()
 		"cancel":
+			# Esc on the Reach map closes the level picker first.
+			if dialog == "map" and chosen:
+				chosen = ""
+			else:
+				dialog = ""
+		"close":
+			chosen = ""
 			dialog = ""
+		"onward":
+			onward()
+		"return":
+			dialog = ""
+			leave()
 		"seed":
 			seed_text = str(randi_range(10000, 99999))
 			dialog = "seed"
@@ -1196,7 +1359,7 @@ func service(cmd):
 				careers[id].erase("hp")
 			gold -= 15
 			hp = HP.duplicate()
-			report = "Party treated   •   Dungeon preserved"
+			report = "Party treated"
 	if home and not dialog and not is_queued_for_deletion():
 		save_trip("auto")
 
@@ -1240,7 +1403,7 @@ func load_trip(slot):
 	roster()
 	cleared = won
 	if not home:
-		enter(depth, tile, facing)
+		enter(tile, facing)
 	tell("Game restored")
 
 
@@ -1266,8 +1429,12 @@ func _input(ev):
 		elif dialog == "map":
 			if k == KEY_S:
 				service("salvage")
-			elif k >= KEY_1 and k < KEY_1 + routes().size():
-				visit(routes()[k - KEY_1])
+			elif chosen and k >= KEY_1 and k < KEY_1 + Layout.FLOORS:
+				service("level%d" % (k - KEY_0))
+			elif not chosen and k >= KEY_1 and k < KEY_1 + PLACES.size():
+				service(PLACES[k - KEY_1])
+		elif dialog == "onward" and k == KEY_X:
+			service("return")
 		elif k == KEY_ENTER:
 			service("confirm")
 		elif dialog == "seed":
@@ -1357,7 +1524,7 @@ func down():
 	return Layout.down(state)
 
 
-# Odd floors hang a portcullis over the landing room. The rest hide a floor trap.
+# Odd levels hang a portcullis over the landing room. The rest hide a floor trap.
 func portcullis():
 	return depth % 2 == 1
 
@@ -1487,8 +1654,8 @@ func practice(i, enemy, a):
 	var c = careers[identity(i)]
 	if not support(a) and enemy and enemy.reward >= 0:
 		var key = node_key(dungeon, "skill/%d/%d" % [depth, enemy.reward])
-		if paid.get(key, 0) < 10:
-			paid[key] = paid.get(key, 0) + 1
+		if practiced.get(key, 0) < 10:
+			practiced[key] = practiced.get(key, 0) + 1
 			c.practice += 1
 
 

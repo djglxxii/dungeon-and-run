@@ -59,6 +59,9 @@ func _initialize():
 	g.service("cancel")
 	g.service("map")
 	await capture("reach-map")
+	g.service("Brine Cells")
+	await capture("level-picker")
+	g.service("cancel")
 	g.service("cancel")
 	g.depart()
 	run(.3)
@@ -67,8 +70,8 @@ func _initialize():
 	await capture("cells-map")
 	g.full_map = false
 	# Step onto the trap tile beside the floor's watch.
-	var f = g.floors[0]
-	g.enter(0, f.trap, g.Cells.DIR.find(f.foes[0][1] - f.trap))
+	var f = g.state
+	g.enter(f.trap, g.Cells.DIR.find(f.foes[0][1] - f.trap))
 	run(4)
 	hero_turn(0)
 	await capture("cells-turn")
@@ -138,7 +141,14 @@ func _initialize():
 	await capture("cells-book")
 	g.page = ""
 	g.hp = g.HP.duplicate()
-	g.enter(g.floors.size() - 1, Vector2i(7, 6), 0)
+	g.enter(g.state.down, 0)
+	g.interact()
+	await capture("level-complete")
+	g.service("cancel")
+	g.depth = g.Layout.FLOORS - 1
+	g.won = false
+	g.build()
+	g.enter(Vector2i(7, 6), 0)
 	run(3)
 	hero_turn(0)
 	await capture("gaoler-play")
@@ -147,20 +157,25 @@ func _initialize():
 	g.dispose()
 	g.home = true
 	g.won = true
-	g.trail = ["Brine Cells", "Ore Barge", "Pump House"]
+	g.beaten = ["Brine Cells", "Ore Barge", "Pump House"]
+	g.deepest["Brine Cells"] = 3
+	g.barge = false
 	g.careers[0].xp = 500
+	g.careers[1].xp = 1500
 	g.service("guild")
 	await capture("guild-perks")
 	g.service("cancel")
 	g.service("map")
 	await capture("upper-reach")
-	g.service("cancel")
+	g.service("Brine Cells")
+	await capture("level-picker-refusal")
+	g.service("close")
 	for place in g.ARENAS:
 		g.dungeon = place
-		g.reset_floors()
+		g.depth = 0
 		g.build()
 		g.won = false
-		g.enter(0, Vector2i(7, g.floors[0].foes[0][1].y + 1), 0)
+		g.enter(Vector2i(7, g.state.foes[0][1].y + 1), 0)
 		run(.4)
 		await capture("arena-" + str(g.ARENAS.find(place)))
 	g.free()

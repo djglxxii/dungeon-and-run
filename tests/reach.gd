@@ -3,19 +3,22 @@ extends "res://tests/balance.gd"
 const Trip = preload("res://scripts/trip.gd")
 
 
+# A whole Reach route with real fights: a dungeon to its boss, then a stop and
+# the arenas to the Tide Bell.
 func actual_route(start, branch):
 	dungeon = start
 	policy = "smart"
 	fights = []
-	var result = play_opening(1)
-	assert(g.won, result[0])
+	setup(1, 1)
+	assert(play_dungeon(), start + " played to its boss")
 	g.leave()
+	assert(g.deepest[start] == 5 and start in g.beaten)
 	g.service("guild")
 	g.service("hire0")
 	assert(g.bench() == [4])
 	g.service("build0")
 	g.service("cancel")
-	var before = g.xp
+	assert(0 in g.upgrades)
 	g.rest()
 	g.visit("Fog Buoy" if start == "Brine Cells" else "Stranded Crew")
 	assert(g.engaged)
@@ -28,7 +31,7 @@ func actual_route(start, branch):
 		g.rest()
 		g.service("repair")
 		g.visit(place)
-		assert(not g.home and g.floors.size() == 1)
+		assert(not g.home and g.state.has("arena"), place + " entered")
 		walk(Vector2i(7, 5))
 		for i in 20:
 			if g.home or g.won:
@@ -37,18 +40,25 @@ func actual_route(start, branch):
 			fight()
 		assert(g.won and not g.home, place)
 		g.leave()
-	assert(g.routes().is_empty() and g.trail.size() == 5)
-	assert(g.careers[4].xp == (g.xp - before) / 2)
+	assert(g.routes().size() == 8 and "The Tide Bell" in g.beaten)
+	assert(g.careers[4].xp > 0)
 	if start == "Beacon Stair":
 		assert(g.careers[5]["class"] == 4 and g.careers[5].xp > 100 and g.bench() == [4, 5])
-	print("PASS ", start, " / ", branch, " to Tide Bell   actions=", int(mean(fights, "actions") * fights.size()), " xp=", g.xp, " reserve=", g.careers[4].xp, " relics=", g.bag)
+	var levels = g.party.map(func(id): return g.level_of(g.careers[id].xp))
+	print("PASS ", start, " / ", branch, " to Tide Bell   actions=", int(mean(fights, "actions") * fights.size()), " levels=", levels, " reserve=", g.careers[4].xp, " relics=", g.bag)
 	g.free()
 
 
 func clear_node(place):
 	g.visit(place)
+	assert(not g.home, place + " entered")
 	if place in g.STARTS:
-		g.enter(Layout.FLOORS - 1, Vector2i(7, 6), 0)
+		# Level 1's objective is enough to count the dungeon as cleared.
+		g.tile = Layout.down(g.state)
+		g.interact()
+		assert(g.won and g.dialog == "onward")
+		g.service("return")
+		return
 	for e in g.enemies:
 		if e.kind < 3 and place not in g.BATTLES:
 			continue
@@ -98,26 +108,33 @@ func _initialize():
 		for stop in g.PATHS[start]:
 			for branch in g.PATHS["Pump House"]:
 				g.load_trip("start")
+				assert(g.routes() == g.STARTS)
 				clear_node(start)
+				assert(g.routes() == g.STARTS + g.PATHS[start])
 				if stop in g.BATTLES:
 					clear_node(stop)
 				else:
 					g.visit(stop)
-				assert(g.routes() == ["Pump House"])
+				assert("Pump House" in g.routes() and "Pump House" not in g.beaten)
 				clear_node("Pump House")
+				assert("Glass Kiln" in g.routes() and "Salt Vault" in g.routes())
 				g.visit(branch)
 				g.leave()
-				assert(g.routes().size() == 2)
+				assert(branch not in g.beaten and "The Tide Bell" not in g.routes())
 				clear_node(branch)
-				assert(g.routes() == ["The Tide Bell"])
+				assert("The Tide Bell" in g.routes())
 				g.load_trip("auto")
 				assert(g.gems == (3 if branch == "Salt Vault" else 0))
 				clear_node("The Tide Bell")
-				assert(g.trail == [start, stop, "Pump House", branch, "The Tide Bell"])
-				assert(not g.routes() and g.items.back().power == 10)
-				g.visit(start)
-				assert(g.home)
-	print("PASS Eight routes, elite pair, extraction and forward-only saves")
+				assert(g.items.back().power == 10)
+				# Every location on the way stays open.
+				for place in [start, stop, "Pump House", branch, "The Tide Bell"]:
+					assert(place in g.routes() and place in g.beaten)
+				assert(g.routes().size() == 8)
+				g.visit(start, 2)
+				assert(not g.home, "A cleared dungeon can be visited again")
+				g.leave()
+	print("PASS Eight routes, unlocks by path, elite pair, extraction and saves")
 	g.service("guild")
 	g.service("member0")
 	assert(g.pending_perk(0))
@@ -137,7 +154,7 @@ func _initialize():
 	print("PASS Creation, perks, upgrades and socket persistence")
 	g.load_trip("start")
 	g.saving = false
-	g.trail = ["Brine Cells", "Ore Barge", "Pump House", "Salt Vault"]
+	g.beaten = ["Brine Cells", "Ore Barge", "Pump House", "Salt Vault"]
 	g.visit("The Tide Bell")
 	g.tile = Vector2i(7, 6)
 	g.detect()
@@ -152,7 +169,7 @@ func _initialize():
 	g.gold = 0
 	g.leave(true)
 	g.rest()
-	assert(g.routes() == ["The Tide Bell"])
+	assert("The Tide Bell" in g.routes())
 	g.visit("The Tide Bell")
 	assert(g.enemies[0].hp == 585)
 	print("PASS Bell transition, free recovery, arena reset")

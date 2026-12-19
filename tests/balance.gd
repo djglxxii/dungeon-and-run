@@ -1,9 +1,11 @@
 extends SceneTree
-# Balance report, not a pass/fail test. Plays whole expeditions with a scripted
-# party and prints how the fights went, so tuning can start from measurements.
+# Balance report, not a pass/fail test. A scripted party enters single dungeon
+# levels fresh at full health and the report prints how often it clears them,
+# so tuning can start from measurements. Each level is played by a party at
+# the level's rating and by one a level below.
 #
-#   godot --headless -s tests/balance.gd                  30 expeditions per route and policy
-#   BRINE_RUNS=100 godot --headless -s tests/balance.gd   more of them
+#   godot --headless -s tests/balance.gd                  15 runs per level, party and policy
+#   BRINE_RUNS=30 godot --headless -s tests/balance.gd    more of them
 #
 # "basic" only ever uses weapon attacks, plus Mend when someone is badly hurt.
 # "smart" also uses skills, two-turn casts and Guard against the sweep, and
@@ -155,7 +157,6 @@ func fight():
 	record.foes = " + ".join(kinds.map(func(k): return g.NAMES[k]))
 	record.won = not g.home and not g.engaged
 	record.rounds = g.round_no
-	record.level = g.level
 	record.downs = g.fallen_this_fight.size()
 	fights.append(record)
 	patch()
@@ -198,8 +199,8 @@ func walk(dest):
 	return false
 
 
-# One expedition from the town gate to the boss. Returns how it ended.
-func play_opening(n):
+# A fresh campaign with the classic four at one hero level, at full health.
+func setup(n, hero_level):
 	g = load("res://scripts/trip.gd").new()
 	g.saving = false
 	if OS.has_environment("BRINE_LOG_SIM"):
@@ -210,44 +211,72 @@ func play_opening(n):
 	root.add_child(g)
 	g.set_process(false)
 	g.hire_starters()
+	for c in g.careers:
+		c.xp = (hero_level - 1) * g.XP_PER_LEVEL
+	g.roster()
+	g.hp = g.HP.duplicate()
 	g.speed = 3
-	g.visit(dungeon)
-	var result = "wiped on floor 1"
-	if not g.home:
-		for d in Layout.FLOORS - 1:
-			var locked = d == 0 and dungeon == "Brine Cells"
-			var item = g.state.marks.find_key("key" if locked else "plate")
-			if not walk(item):
-				break
-			if locked:
-				if not walk(Layout.gate(g.state) + Vector2i.DOWN):
-					break
-				turn(0)
-				g.interact()
-			var chest = g.state.marks.find_key("chest")
-			if chest != null:
-				walk(chest)
-			if not walk(Layout.down(g.state)):
-				break
+
+
+# Play the level in progress to its objective or boss. Returns whether it was
+# completed.
+func play_level():
+	if g.home:
+		return false
+	if not Layout.boss(g.state):
+		var locked = g.depth == 0 and dungeon == "Brine Cells"
+		var item = g.state.marks.find_key("key" if locked else "plate")
+		if not walk(item):
+			return false
+		if locked:
+			if not walk(Layout.gate(g.state) + Vector2i.DOWN):
+				return false
+			turn(0)
 			g.interact()
-		if not g.home and g.depth == Layout.FLOORS - 1:
-			walk(Vector2i(7, 6))
-			for i in 60:
-				if g.won or g.home:
-					break
-				advance(1)
-				fight()
-	if g.won:
-		result = "won"
-	elif g.home or g.hp.max() == 0:
-		result = "wiped on floor %d" % (g.depth + 1)
+		var chest = g.state.marks.find_key("chest")
+		if chest != null:
+			walk(chest)
+		if not walk(Layout.down(g.state)):
+			return false
+		g.interact()
 	else:
-		result = "stuck on floor %d" % (g.depth + 1)
-	return [result, g.potions, g.xp, g.level, g.fatigue]
+		walk(Vector2i(7, 6))
+		for i in 60:
+			if g.won or g.home:
+				break
+			advance(1)
+			fight()
+	return g.won and not g.home
 
 
-func expedition(n):
-	var result = play_opening(n)
+# A whole dungeon from level 1 to the boss, continuing at every stair.
+func play_dungeon():
+	g.visit(dungeon, 1)
+	for d in Layout.FLOORS:
+		if not play_level():
+			return false
+		if d < Layout.FLOORS - 1:
+			g.service("confirm")
+	return true
+
+
+func outcome():
+	if g.won and not g.home:
+		return "cleared"
+	return "wiped" if g.home or g.hp.max() == 0 else "stuck"
+
+
+# One run of one level, entered fresh from town.
+func run_level(n, level, hero_level):
+	setup(n, hero_level)
+	g.deepest[dungeon] = Layout.FLOORS
+	g.visit(dungeon, level)
+	var refused = g.home
+	play_level()
+	var total = 0
+	for v in g.HP:
+		total += v
+	var result = ["refused" if refused else outcome(), float(living()) / total, g.potions]
 	g.free()
 	return result
 
@@ -261,69 +290,43 @@ func mean(rows, key):
 	return total / rows.size()
 
 
-func report(runs):
+func report(level, hero_level, runs):
 	fights = []
 	var outcomes = {}
+	var health = 0.
 	var draughts = 0.
-	var points = 0.
-	var tired = 0.
-	var levels = {}
 	for n in runs:
-		var out = expedition(n)
+		var out = run_level(n, level, hero_level)
 		outcomes[out[0]] = outcomes.get(out[0], 0) + 1
-		draughts += out[1]
-		points += out[2]
-		tired += out[4]
-		levels[out[3]] = levels.get(out[3], 0) + 1
+		health += out[1]
+		draughts += out[2]
 	var trash = fights.filter(func(r): return not r.boss)
 	var boss = fights.filter(func(r): return r.boss)
-	print("\n== %s, %s party, %d expeditions ==" % [dungeon, policy, runs])
-	print("outcomes            ", outcomes)
-	print("draughts left       %.1f   XP %.0f   fatigue %.0f   levels %s" % [draughts / runs, points / runs, tired / runs, levels])
-	for pair in [["ordinary fights", trash], ["Boss", boss]]:
-		var rows = pair[1]
-		print(
-			(
-				"%-16s n=%-4d rounds %4.1f   hero actions %5.1f   damage taken %5.1f   staggers %4.2f"
-				% [pair[0], rows.size(), mean(rows, "rounds"), mean(rows, "actions"), mean(rows, "taken"), mean(rows, "staggers")]
-			)
+	var rows = boss if level == Layout.FLOORS else trash
+	print(
+		(
+			"%-12s L%d  heroes Lv %d  %-5s  cleared %3.0f%%  %-30s  health at end %3.0f%%  draughts left %.1f  fights %.1f  rounds %4.1f  damage taken %5.1f"
+			% [
+				dungeon, level, hero_level, policy, outcomes.get("cleared", 0) * 100. / runs, str(outcomes),
+				health * 100. / runs, draughts / runs, float(rows.size()) / runs, mean(rows, "rounds"), mean(rows, "taken")
+			]
 		)
-		print(
-			(
-				"                 party health at start %3.0f%%   falls per fight %4.2f   won %3.0f%%"
-				% [
-					mean(rows, "start") * 100,
-					mean(rows, "downs"),
-					rows.filter(func(r): return r.won).size() * 100. / maxi(1, rows.size())
-				]
-			)
-		)
-	var by_size = {}
-	for r in trash:
-		by_size[r.foes] = by_size.get(r.foes, []) + [r]
-	var sizes = by_size.keys()
-	sizes.sort_custom(func(a, b): return by_size[a].size() > by_size[b].size())
-	for d in Layout.FLOORS - 1:
-		var rows = trash.filter(func(r): return r.depth == d)
-		print("  floor %d   n=%-4d rounds %4.1f   damage taken %5.1f   health at start %3.0f%%" % [d + 1, rows.size(), mean(rows, "rounds"), mean(rows, "taken"), mean(rows, "start") * 100])
-	for size in sizes.slice(0, 8):
-		var rows = by_size[size]
-		print(
-			(
-				"  %-40s n=%-4d rounds %4.1f   actions %5.1f   damage taken %5.1f   staggers %4.2f"
-				% [size, rows.size(), mean(rows, "rounds"), mean(rows, "actions"), mean(rows, "taken"), mean(rows, "staggers")]
-			)
-		)
+	)
 
 
 func _initialize():
 	await process_frame
-	var runs = int(OS.get_environment("BRINE_RUNS")) if OS.has_environment("BRINE_RUNS") else 30
+	var runs = int(OS.get_environment("BRINE_RUNS")) if OS.has_environment("BRINE_RUNS") else 15
+	print("\n== Single levels entered fresh at full health, %d runs each ==" % runs)
 	for place in ["Brine Cells", "Beacon Stair"]:
 		dungeon = place
-		for p in ["basic", "smart"]:
-			policy = p
-			report(runs)
+		for level in range(1, Layout.FLOORS + 1):
+			for hero_level in [level, level - 1]:
+				if hero_level < 1:
+					continue
+				for p in ["basic", "smart"]:
+					policy = p
+					report(level, hero_level, runs)
 	# Let the last audio cues finish before tearing down the audio server.
 	await create_timer(.8).timeout
 	quit()

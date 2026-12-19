@@ -46,9 +46,8 @@ const BEACON_PACKS = [
 	[[2, 2, 1], [0, 1, 1], [0, 2], [2, 2, 1, 1], [0, 0]],
 	[[0, 2, 1, 1], [2, 2, 1, 1], [0, 0, 1], [0, 1, 1], [0, 2, 1]]
 ]
+# Base life of ordinary monsters. The campaign scales it by a level's rating.
 const LIFE = [190, 110, 80]
-# Each floor down, ordinary monsters are this much tougher.
-const DEEPER = .04
 
 
 # Stair, gate and exit of a floor. Boss floors, arenas and floors from older
@@ -214,7 +213,7 @@ static func make(run_seed, depth, beacon = false):
 		posts.append(at)
 		for k in pack:
 			# A lone sentry is a veteran of its post.
-			var life = LIFE[k] * (1. + DEEPER * depth) * (1.35 if pack.size() == 1 else 1.)
+			var life = LIFE[k] * (1.35 if pack.size() == 1 else 1.)
 			f.foes.append([k, at, roundi(life)])
 	# The floor's trap lies on the watch's side of the approach, where the
 	# group steps when it comes for the party.

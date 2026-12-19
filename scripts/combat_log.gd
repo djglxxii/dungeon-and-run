@@ -27,7 +27,7 @@ func begin(g, entries):
 	ids.clear()
 	fight = {
 		"version": 1, "utc": Time.get_datetime_string_from_system(true) + "Z",
-		"seed": g.world_seed, "revision": g.revision, "day": g.day,
+		"seed": g.world_seed, "outing": g.outing, "day": g.day,
 		"dungeon": g.dungeon, "floor": g.depth + 1, "zone": g.zone(),
 		"tile": [g.tile.x, g.tile.y], "surprise": g.surprise,
 		"wear": g.wear, "fatigue": g.fatigue, "potions": g.potions,
