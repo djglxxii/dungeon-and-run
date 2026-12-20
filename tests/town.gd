@@ -148,8 +148,9 @@ func _initialize():
 	key(KEY_M)
 	await wait_frames()
 	assert(g.full_map)
-	# The stair sits twelve tiles below the middle of the full map.
-	click(Vector2(800, 450 + 12 * (585 / g.state.plan.size())))
+	# Click the party's own tile on the full map to pin it.
+	var across = g.state.plan.size()
+	click(Vector2(800, 450) + Vector2(g.tile - Vector2i(across / 2, across / 2)) * (585 / across))
 	assert(g.state.pins == [g.tile])
 	key(KEY_ESCAPE)
 	key(KEY_X)

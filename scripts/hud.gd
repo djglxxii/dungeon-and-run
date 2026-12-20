@@ -975,15 +975,18 @@ func threats():
 		label(text, at.x, at.y + 5, 15, Color(ink, 1.), true)
 
 
-func overlay(title, rows):
+# A centred box with a title and rows of text, `extra` pixels taller than its
+# text needs. Returns the box.
+func overlay(title, rows, extra = 0):
 	var w = 780
-	var h = 148 + rows.size() * 41
+	var h = 148 + rows.size() * 41 + extra
 	var p = (size - Vector2(w, h)) * .5
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, .62))
 	panel(Rect2(p, Vector2(w, h)))
 	label(title, size.x * .5, p.y + 60, 34, GOLD, true)
 	for i in rows.size():
 		label(rows[i], size.x * .5, p.y + 116 + i * 41, 20, PAPER, true)
+	return Rect2(p, Vector2(w, h))
 
 
 func _draw():
@@ -1014,13 +1017,18 @@ func _draw():
 	threats()
 	if g.expedition:
 		var battle = g.dungeon in g.BATTLES
-		if battle:
-			draw_rect(Rect2(12, 90, 348, 123), Color(0, 0, 0, .68))
+		var purse = "%d gold" % g.gold + ("   •   %d carried" % g.carried if g.carried > 0 else "")
+		var status = "Rating %d   •   Party Lv %s   •   %s" % [g.rating(), party_levels(), purse]
+		# The backdrop grows with the status line, whatever the purse holds.
+		var wide = font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 28
+		draw_rect(Rect2(12, 90, maxf(348, wide), 123), Color(0, 0, 0, .68))
 		panel(Rect2(16, 16, 343, 72))
 		label("%s   /   Level %d" % [g.dungeon, g.depth + 1] if g.dungeon in g.STARTS else g.dungeon, 36, 47, 23)
-		label(g.objective() if battle else g.zone(), 36, 72, 16, GOLD)
-		var purse = "%d gold" % g.gold + ("   •   %d carried" % g.carried if g.carried > 0 else "")
-		label("Rating %d   •   Party Lv %s   •   %s" % [g.rating(), party_levels(), purse], 20, 119)
+		var zone = g.zone()
+		if g.room_name():
+			zone += "   •   " + g.room_name()
+		label(g.objective() if battle else zone, 36, 72, 16, GOLD)
+		label(status, 20, 119)
 		label("P   Draughts × %d     Smoke × %d" % [g.potions, g.smoke], 20, 146, 17, CYAN)
 		button(
 			Rect2(18, 125, 181, 28),
@@ -1318,7 +1326,6 @@ func level_picker(place):
 	button(Rect2(0, 0, 1600, 900), ["town", "cancel"], "")
 	panel(Rect2(450, 170, 700, 520))
 	label(place.to_upper() + "     /     CHOOSE A LEVEL", 800, 224, 22, GOLD, true)
-	var titles = g.BEACON_TITLES if place == "Beacon Stair" else g.TITLES
 	for n in range(1, g.Layout.FLOORS + 1):
 		var r = Rect2(480, 186 + n * 72, 640, 62)
 		var rating = g.rating(place, n)
@@ -1341,7 +1348,7 @@ func level_picker(place):
 		var hover = r.has_point(get_local_mouse_position())
 		draw_rect(r, Color("304247") if hover and ready else Color("211d20"))
 		draw_rect(r, hue, false, 1)
-		label("[%d]   Level %d   •   %s" % [n, n, titles[n - 1]], r.position.x + 22, r.position.y + 27, 19, PAPER if ready else DIM)
+		label("[%d]   Level %d   •   %s" % [n, n, g.title(place, n)], r.position.x + 22, r.position.y + 27, 19, PAPER if ready else DIM)
 		label(status, r.position.x + 22, r.position.y + 50, 15, hue)
 		button(r, ["town", "level%d" % n], "")
 	label("1–5   Choose a level     •     Esc   Back to the map", 800, 662, 16, CYAN, true)
@@ -1354,25 +1361,27 @@ func onward_box():
 	var risk = ""
 	if g.carried > 0:
 		risk = "%d gold carried   •   A fallen party loses %d%% of it" % [g.carried, roundi(g.WIPE_LOSS * 100)]
-	overlay(
+	# The last row is the risk, and the buttons sit well clear below it.
+	var box = overlay(
 		"Level %d complete" % n,
 		[
 			"Level %d is unlocked for every future visit." % (n + 1) if g.state.fresh else "Level %d is open." % (n + 1),
 			"Go on as you stand, or return to Hearthwatch without penalty.",
-			risk,
-			""
-		]
+			risk
+		],
+		78
 	)
+	var top = box.position.y + box.size.y - 52 - 40
 	town_button(
-		Rect2(size * .5 + Vector2(-345, 55), Vector2(210, 52)), "Stay   •   Esc", "cancel",
+		Rect2(size.x * .5 - 345, top, 210, 52), "Stay   •   Esc", "cancel",
 		"Keep exploring this level   •   Come back to the stair to choose"
 	)
 	town_button(
-		Rect2(size * .5 + Vector2(-105, 55), Vector2(210, 52)), "Return   •   X", "return",
+		Rect2(size.x * .5 - 105, top, 210, 52), "Return   •   X", "return",
 		"Back to Hearthwatch   •   No retreat penalty"
 	)
 	town_button(
-		Rect2(size * .5 + Vector2(135, 55), Vector2(210, 52)), "Level %d   •   Enter" % (n + 1), "onward",
+		Rect2(size.x * .5 + 135, top, 210, 52), "Level %d   •   Enter" % (n + 1), "onward",
 		"Level %d is generated fresh   •   Health, bars and supplies carry over" % (n + 1), CYAN
 	)
 
@@ -1741,8 +1750,13 @@ func dungeon_map(big):
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, .76))
 		panel(Rect2(c - Vector2(450, 392), Vector2(900, 784)))
 		label(("Level %d   /   " % (g.depth + 1) if g.dungeon in g.STARTS else "") + g.zone(), c.x, c.y - 339, 28, GOLD, true)
+		# Generated levels name their objective items in their dungeon's words.
+		# Authored vaults and arenas have none to show.
+		var items = ""
+		if g.state.has("words"):
+			items = "K %s    P %s    × Gate    " % [g.state.words.key_mark, g.state.words.seal_mark]
 		label(
-			"▲ Entrance    ▼ Stair on    ◆ Treasure    K Key    P Plate    × Gate    • Enemy",
+			"▲ Entrance    ▼ Stair on    ◆ Treasure    " + items + "• Enemy",
 			c.x,
 			c.y + 329,
 			18,
@@ -1764,8 +1778,10 @@ func dungeon_map(big):
 		if not window.has_point(p):
 			continue
 		var pt = c + Vector2(p - center) * scale_px
+		# Corridors read darker than the rooms they join.
 		draw_rect(
-			Rect2(pt - Vector2.ONE * (scale_px * .5), Vector2.ONE * (scale_px - 1)), Color("79604b")
+			Rect2(pt - Vector2.ONE * (scale_px * .5), Vector2.ONE * (scale_px - 1)),
+			Color("54402f") if g.cells.link_of.has(p) else Color("79604b")
 		)
 		if g.state.pins.has(p):
 			draw_rect(

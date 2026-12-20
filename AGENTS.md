@@ -23,9 +23,12 @@ The game is in greenfield development and has no players to protect.
 | --- | --- |
 | `brine.tscn` | Main scene. A single `Node3D` running `scripts/trip.gd`. |
 | `scripts/game.gd` | Base class: exploration, initiative, combat rules, monster AI, effects, audio. Running it alone gives the standalone bell-chamber encounter used as a test fixture. |
-| `scripts/trip.gd` | Extends `game.gd` with the campaign: Hearthwatch town, Guild Hall recruiting and roster, Reach map routes, dungeons, rewards, levels and perks, saving and loading. |
+| `scripts/trip.gd` | Extends `game.gd` with the campaign: Hearthwatch town, Guild Hall recruiting and roster, Reach map and level picker, ratings, outings, rewards, per-hero levels and perks, saving and loading. |
 | `scripts/hud.gd` | Every screen and overlay, drawn immediately in `_draw()`. Clickable areas go into `hits` as `[Rect2, command]`. Town commands are routed to `g.service(cmd)`. |
-| `scripts/layout.gd` | Static floor generation and validation, plus authored arenas. |
+| `scripts/layout.gd` | Static level geometry, validation and `dump()`, plus authored arenas. It realises the room plan from `mission.gd` on the grid. |
+| `scripts/dungeons.gd` | Dungeon and level definitions as data: titles, room counts, signature rooms, monster packs, which objectives a level may roll, and every objective string under `words`. |
+| `scripts/mission.gd` | The room plan of a generated level and its three objectives (key, warden, seals). |
+| `tools/level_dump.gd` | Prints a generated level as text: `godot --headless -s tools/level_dump.gd -- "Brine Cells" 3 12345`. |
 | `scripts/cells.gd` | 3D dungeon geometry, camera, lights and monster sprites. |
 | `scripts/combat_log.gd` | Writes one JSON line per fight to `user://combat.jsonl`. `tools/combat_report.py` summarizes that file. |
 | `tests/` | `SceneTree` scripts run with `godot -s`. |
@@ -37,6 +40,7 @@ The game is in greenfield development and has no players to protect.
 - **Classes.** `CLASSES` is Warrior, Rogue, Mage, Cleric, Ranger. A party can hold any four, including repeats. Use `cls(slot)` for the class and `role(slot)` for skill and cast tables. The Ranger shares the Rogue's role. Never infer a hero's class from their slot number.
 - **Action codes.** 0–3 are weapon attacks, 4–7 class skills and 8–11 cast reach. The slot is `a % 4`. `skill_of(a)` returns the skill (4 Guard, 5 Lunge or Pierce, 6 Frost, 7 Mend). `support(a)` is true for Guard and Mend.
 - **Roster.** A new campaign starts with an empty roster. The Guild Hall offers a daily pool of `recruits`, and the party must have four members before any dungeon opens. Benched heroes keep their health in their career entry. The roster cap is `ROSTER_CAP`.
+- **Outings and levels.** Each dungeon level (1 to 5, the last a boss) and each arena is a separate outing, generated fresh from `world_seed` and `outing` on every visit. `deepest` holds the highest unlocked level per dungeon, `beaten` the locations cleared once, and `claimed` the once-per-campaign rewards. Locations open through `PATHS` and stay open. XP and level are per hero (`level_of(xp)`, a flat `XP_PER_LEVEL`). A location's `rating()` sets XP share and refusal. Level definitions live in `scripts/dungeons.gd`, and `Layout.make` builds the room plan from `mission.gd`.
 - **Staged combat.** Actions resolve through timed beats (`after`, `finish`). Tests set `staged = false` so actions resolve immediately.
 
 ## Commands
@@ -48,11 +52,12 @@ godot --path .                                     # play
 godot --headless --import                          # reimport assets after adding files
 godot --headless -s tests/layout.gd                # headless tests:
 godot --headless -s tests/encounter.gd             #   encounter, combat_log, trip,
-godot --headless -s tests/combat_log.gd            #   fork, reach, recruit
+godot --headless -s tests/combat_log.gd            #   fork, reach, recruit, dress
 godot --headless -s tests/trip.gd
 godot --headless -s tests/fork.gd
 godot --headless -s tests/reach.gd
 godot --headless -s tests/recruit.gd
+godot --headless -s tests/dress.gd
 godot --audio-driver Dummy -s tests/input.gd       # these need a display
 godot --audio-driver Dummy -s tests/town.gd
 godot --audio-driver Dummy -s tests/view.gd        # writes screenshots to the user cache dir
@@ -62,6 +67,7 @@ godot --headless --check-only -s scripts/trip.gd   # quick parse check
 
 - Wrap window tests in `timeout`. A failed `assert` leaves the window open and the process hangs.
 - Some tests report failures with `push_error` and still exit 0. Check the output for `ERROR` and `SCRIPT ERROR` as well as the exit code.
+- `tests/layout.gd` generates 2,000 seeds per level and takes about five minutes. Run it under a generous timeout (`timeout 900`), or set `BRINE_SEEDS=200` for a quick pass. `tests/balance.gd` reads `BRINE_RUNS`.
 - Run the full suite after any change to `game.gd`, `trip.gd` or `hud.gd`. After UI changes, run `view.gd` and look at the screenshots.
 
 ## Writing tests

@@ -524,19 +524,20 @@ func _initialize():
 	var fair = true
 	var grouped = 0
 	for run in 60:
-		for d in 4:
-			var by_tile = {}
-			for foe in gen.make(run, d).foes:
-				by_tile[foe[1]] = by_tile.get(foe[1], []) + [foe[0]]
-			for kinds in by_tile.values():
-				var melee = kinds.filter(func(k): return k != 1).size()
-				fair = fair and kinds.size() <= 4 and melee <= 2 and kinds.size() - melee <= 2
-				# A Wickling never stands alone: it would have nothing to hide behind.
-				fair = fair and (melee > 0 or kinds.size() == 0)
-				if kinds.size() > 1:
-					grouped += 1
+		for place in gen.Dungeons.ALL:
+			for d in 4:
+				var by_tile = {}
+				for foe in gen.make(run, place, d).foes:
+					by_tile[foe[1]] = by_tile.get(foe[1], []) + [foe[0]]
+				for kinds in by_tile.values():
+					var melee = kinds.filter(func(k): return k != 1).size()
+					fair = fair and kinds.size() <= 4 and melee <= 2 and kinds.size() - melee <= 2
+					# A Wickling never stands alone: it would have nothing to hide behind.
+					fair = fair and (melee > 0 or kinds.size() == 0)
+					if kinds.size() > 1:
+						grouped += 1
 	check(fair, "Generated groups hold at most four, two to a rank, with melee in front")
-	check(grouped >= 60 * 5, "Most generated encounters are groups")
+	check(grouped >= 60 * 2 * 12, "Most generated encounters are groups")
 
 	# The action bar: keys 1–4 follow whatever the bar shows.
 	fresh()

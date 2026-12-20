@@ -27,6 +27,126 @@ func hero_turn(h):
 		g.tick(1. / 120.)
 
 
+# Stand on a floor tile beside an item and look at it, with its room's
+# monsters out of the way.
+func view_item(item, title):
+	var at = item - g.Cells.DIR[0]
+	var heading = 0
+	for i in 4:
+		var p = item - g.Cells.DIR[i] * 2
+		if g.cells.walkable(p) and g.cells.walkable(item - g.Cells.DIR[i]):
+			at = p
+			heading = i
+	g.enter(at, heading)
+	for e in g.enemies:
+		e.sprite.queue_free()
+	g.enemies.clear()
+	run(.3)
+	await capture(title)
+
+
+# A generated level of a dungeon, by its seed, ready to be entered.
+func load_level(place, level, level_seed):
+	g.dungeon = place
+	g.depth = level - 1
+	g.won = false
+	g.dialog = ""
+	g.state = g.Layout.make(level_seed, place, level - 1)
+
+
+# Stand at a tile facing a heading, with every monster out of the way.
+func stand(at, heading, title):
+	g.enter(at, heading)
+	for e in g.enemies:
+		e.sprite.queue_free()
+	g.enemies.clear()
+	g.caller = null
+	g.target = null
+	g.reset_combat()
+	run(.3)
+	await capture(title)
+
+
+# Look into the first room of a type from its far corner, the way a party that
+# has crossed the room would see it.
+func view_room(title, type):
+	var f = g.state
+	for room in f.rooms:
+		if room.type != type:
+			continue
+		var door = room.doors[0]
+		var best = null
+		var top = -1.
+		for t in room.tiles:
+			if t == f.trap or f.marks.has(t):
+				continue
+			var shut = []
+			for i in 4:
+				if not room.tiles.has(t + g.Cells.DIR[i]):
+					shut.append(i)
+			if shut.size() < 2:
+				continue
+			for i in 4:
+				if i in shut:
+					continue
+				var run = 0
+				var p = t + g.Cells.DIR[i]
+				while room.tiles.has(p):
+					run += 1
+					p += g.Cells.DIR[i]
+				var score = run * 3 + Vector2(t).distance_to(Vector2(door))
+				if score > top:
+					top = score
+					best = [t, i]
+		await stand(best[0], best[1], title)
+		return
+	push_error("No %s in %s level %d" % [type, f.place, f.level + 1])
+	missing += 1
+
+
+# Down a corridor towards a doorway: the way on, or a way into a side room.
+func view_doorway(title, on_route):
+	var f = g.state
+	var route = ["entrance", "path", "stair"]
+	for link in f.links:
+		var both = route.has(f.rooms[link.rooms[0]].role) and route.has(f.rooms[link.rooms[1]].role)
+		if both != on_route or link.gate or link.tiles.size() < 2:
+			continue
+		var heading = g.Cells.DIR.find(link.tiles[0] - link.tiles[1])
+		var k = 2 if link.tiles.size() > 2 and link.tiles[1] - link.tiles[2] == link.tiles[0] - link.tiles[1] else 1
+		await stand(link.tiles[k], heading, title)
+		return
+	push_error("No doorway to view in %s level %d" % [f.place, f.level + 1])
+	missing += 1
+
+
+func reveal_all():
+	for y in g.state.plan.size():
+		for x in g.state.plan.size():
+			if g.state.plan[y][x] == ".":
+				g.seen[Vector2i(x, y)] = true
+
+
+# Every room type of a dressed level, then its doorways, items and stair.
+func tour(place, level, level_seed, tag, types, items = true):
+	load_level(place, level, level_seed)
+	for type in types:
+		await view_room("dress-%s-%s" % [tag, type.replace(" ", "-").replace("'", "")], type)
+	await view_doorway("dress-%s-doorway" % tag, true)
+	await view_doorway("dress-%s-side-door" % tag, false)
+	if items:
+		await view_item(g.state.objective.items[0], "dress-%s-item" % tag)
+	await view_item(g.state.down, "dress-%s-stair" % tag)
+	reveal_all()
+	g.full_map = true
+	await capture("dress-%s-map" % tag)
+	g.full_map = false
+	g.seen.clear()
+
+
+var missing = 0
+
+
 func _initialize():
 	await process_frame
 	g = load("res://scripts/trip.gd").new()
@@ -68,7 +188,22 @@ func _initialize():
 	await capture("cells-play")
 	g.full_map = true
 	await capture("cells-map")
+	# The whole level at once, as if every tile had been seen.
+	var seen_before = g.seen.duplicate()
+	for y in g.state.plan.size():
+		for x in g.state.plan.size():
+			if g.state.plan[y][x] == ".":
+				g.seen[Vector2i(x, y)] = true
+	await capture("cells-map-revealed")
+	g.seen.clear()
+	g.seen.merge(seen_before)
 	g.full_map = false
+	# The gate seen from the corridor before it, and the key from beside it.
+	g.enter(g.state.gate_from, g.state.gate_heading)
+	run(.3)
+	await capture("cells-gate")
+	g.enter(g.start(), g.state.heading)
+	await view_item(g.state.objective.items[0], "cells-key")
 	# Step onto the trap tile beside the floor's watch.
 	var f = g.state
 	g.enter(f.trap, g.Cells.DIR.find(f.foes[0][1] - f.trap))
@@ -141,10 +276,30 @@ func _initialize():
 	await capture("cells-book")
 	g.page = ""
 	g.hp = g.HP.duplicate()
-	g.enter(g.state.down, 0)
+	await view_item(g.state.down, "cells-stair")
+	g.enter(g.state.down, g.state.down_heading)
 	g.interact()
 	await capture("level-complete")
 	g.service("cancel")
+	# A level with two seals, seen whole, and one of its seals.
+	g.dialog = ""
+	g.won = false
+	g.depth = 2
+	for attempt in 40:
+		g.build()
+		if g.state.objective.kind == "seals":
+			break
+	g.enter(g.start(), g.state.heading)
+	run(.3)
+	await capture("sluice-play")
+	for y in g.state.plan.size():
+		for x in g.state.plan.size():
+			if g.state.plan[y][x] == ".":
+				g.seen[Vector2i(x, y)] = true
+	g.full_map = true
+	await capture("sluice-map-revealed")
+	g.full_map = false
+	await view_item(g.state.objective.items[0], "sluice-seal")
 	g.depth = g.Layout.FLOORS - 1
 	g.won = false
 	g.build()
@@ -154,6 +309,27 @@ func _initialize():
 	await capture("gaoler-play")
 	g.full_map = true
 	await capture("vault-map")
+	# Rooms dressed by their type, in both dungeons: each signature room and
+	# at least two ordinary types, the doorways, an objective item and the stair.
+	await tour("Brine Cells", 1, 2, "cells1", ["flooded lock", "cistern", "guardroom", "landing", "stairwell"])
+	await tour("Brine Cells", 2, 1, "cells2", ["weighing hall", "store", "counting room", "cell"])
+	await tour("Brine Cells", 3, 1, "cells3", ["sluice channels", "pump room", "store", "cistern"])
+	await tour("Brine Cells", 4, 2, "cells4", ["cell block", "oubliette", "cell", "guardroom"], false)
+	# The warden's room, lit as an objective room.
+	await view_item(g.state.groups[g.state.objective.warden].tile, "dress-cells4-warden")
+	await tour("Beacon Stair", 1, 2, "beacon1", ["shutter hall", "lamp store", "watch room", "workshop"])
+	await tour("Beacon Stair", 2, 2, "beacon2", ["lantern walk", "gallery", "landing", "stairwell"])
+	await tour("Beacon Stair", 3, 1, "beacon3", ["oil store", "cistern", "lamp store", "workshop"])
+	await tour("Beacon Stair", 4, 1, "beacon4", ["lens gallery", "keeper's quarters", "gallery", "workshop"])
+	# A long purse must still fit the header, in a level and in an arena.
+	var purse = [g.gold, g.carried]
+	g.gold = 12480
+	g.carried = 3620
+	g.enter(g.start(), g.state.heading)
+	run(.3)
+	await capture("dress-header-long")
+	g.gold = purse[0]
+	g.carried = purse[1]
 	g.dispose()
 	g.home = true
 	g.won = true
@@ -170,6 +346,8 @@ func _initialize():
 	g.service("Brine Cells")
 	await capture("level-picker-refusal")
 	g.service("close")
+	g.gold = 12480
+	g.carried = 3620
 	for place in g.ARENAS:
 		g.dungeon = place
 		g.depth = 0
@@ -180,4 +358,4 @@ func _initialize():
 		await capture("arena-" + str(g.ARENAS.find(place)))
 	g.free()
 	await create_timer(.65).timeout
-	quit()
+	quit(1 if missing else 0)

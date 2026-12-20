@@ -1,8 +1,6 @@
 extends "res://scripts/game.gd"
 
 const Layout = preload("res://scripts/layout.gd")
-const TITLES = ["The Drowned Lock", "The Weigh House", "The Sluice Rows", "The Deep Cells", "Gaoler’s Vault"]
-const BEACON_TITLES = ["Shutter Hall", "The Lantern Walk", "The Oil Store", "The Lens Gallery", "Twin Lights"]
 const STARTS = ["Brine Cells", "Beacon Stair"]
 # Every location on the Reach map, in the order of their number keys.
 const PLACES = ["Brine Cells", "Beacon Stair", "Ore Barge", "Fog Buoy", "Stranded Crew", "Pump House", "Glass Kiln", "Salt Vault", "The Tide Bell"]
@@ -27,14 +25,17 @@ const RATINGS = {"Fog Buoy": 2, "Stranded Crew": 2, "Pump House": 3, "Glass Kiln
 # half XP.
 const REFUSE = 2
 # Rewards. XP is sized so one full clear of a rated location is worth about
-# 200 to 250 XP to a hero at the full rate, mostly from the objective or the
-# winning fight, so two or three clears earn a level.
+# 200 to 250 XP to a hero at the full rate, so two or three clears earn a
+# level. On a dungeon level more than half of it comes from the fights: each
+# group pays FIGHT_XP, shared among its members as they fall. Monsters outside
+# a level's groups, such as an arena boss's guards, pay FOE_XP each.
 const XP_PER_LEVEL = 500
+const FIGHT_XP = 30
 const FOE_XP = 4
 const FOE_GOLD = 8
 const CACHE_XP = 10
 const CACHE_GOLD = 32
-const OBJECTIVE_XP = 150
+const OBJECTIVE_XP = 70
 const OBJECTIVE_GOLD = 20
 const ARENA_XP = 220
 const ARENA_GOLD = 24
@@ -75,7 +76,7 @@ var outing = 0
 var chosen = ""
 
 # Everything a save holds. There is one save format: SAVE_VERSION.
-const SAVE_VERSION = 2
+const SAVE_VERSION = 3
 const FIELDS = [
 	"careers", "party", "recruits", "items", "equipment", "supplies",
 	"world_seed", "outing", "depth", "state", "tile", "facing", "order",
@@ -165,11 +166,12 @@ func build():
 	if dungeon in ARENAS:
 		state = Layout.arena(dungeon)
 		return Layout.valid(state)
-	state = Layout.make(world_seed + outing * 100003, depth, dungeon == "Beacon Stair")
-	if not Layout.valid(state):
-		push_error("Invalid layout at seed %d, outing %d" % [world_seed, outing])
+	# Generation retries internally and only comes back empty, with an error
+	# already reported, if every retry failed.
+	state = Layout.make(world_seed + outing * 100003, dungeon, depth)
+	if state.is_empty():
 		return false
-	if not Layout.boss(state):
+	if not state.boss:
 		for foe in state.foes:
 			foe[2] = roundi(foe[2] * (1. + TOUGHER * (rating() - 1)))
 	return true
@@ -187,7 +189,7 @@ func rating(place = dungeon, n = depth + 1):
 
 # The last stop of an outing: a dungeon's boss level or an arena.
 func final():
-	return dungeon in ARENAS or Layout.boss(state)
+	return dungeon in ARENAS or state.boss
 
 
 func open(place):
@@ -444,7 +446,7 @@ func depart():
 	# Race, portrait and attributes lock once a hero has been on an expedition.
 	for id in party:
 		careers[id].veteran = true
-	enter(Layout.START + Vector2i.UP if dungeon in BATTLES else start(), 0)
+	enter(Layout.START + Vector2i.UP if dungeon in BATTLES else start(), state.heading)
 	save_trip("auto")
 
 
@@ -459,7 +461,7 @@ func onward():
 	cleared = false
 	if not build():
 		return
-	enter(start(), 0)
+	enter(start(), state.heading)
 	save_trip("auto")
 
 
@@ -669,8 +671,32 @@ func on_kill(e):
 		complete(e.kind)
 		sound(880)
 	elif e.reward >= 0:
-		reward(str(e.reward), FOE_GOLD, FOE_XP)
+		var group = squad(e.reward)
+		if group == null:
+			reward(str(e.reward), FOE_GOLD, FOE_XP)
+		else:
+			# The group's XP is shared among its members; the last to fall
+			# brings the remainder.
+			var left = standing(group)
+			var share = FIGHT_XP / group.members.size() + (FIGHT_XP % group.members.size() if left == 0 else 0)
+			reward(str(e.reward), FOE_GOLD, share)
+			if left == 0 and not state.key and state.groups.find(group) == state.objective.warden:
+				state.key = true
+				tell(state.words.took_warden)
+				sound(660)
 	wear = min(100, wear + 1)
+
+
+# The group a level's monster belongs to, by its place in the level's foes.
+func squad(i):
+	for group in state.groups:
+		if i in group.members:
+			return group
+	return null
+
+
+func standing(group):
+	return enemies.filter(func(f): return f.reward in group.members and f.hp > 0).size()
 
 
 func summon_tiles():
@@ -704,13 +730,20 @@ func objective():
 		return "Level complete   •   F at the stair to go on   •   X to return"
 	if dungeon in ARENAS:
 		return GOALS[ARENAS.find(dungeon)]
-	if Layout.boss(state):
+	if state.boss:
 		return "Break guard before the second light" if dungeon == "Beacon Stair" else "Guard the swing, then attack"
+	var words = state.words
 	if state.unlocked:
-		return "Find the north stair"
-	if "plate" in state.marks.values():
-		return "Find the pressure plate"
-	return "Unlock the north gate" if state.key else "Find the brass key"
+		return words.find_stair
+	match state.objective.kind:
+		"seals":
+			return "%s   •   %d of %d" % [
+				words.seals if state.seals == 0 else words.seal_last, state.seals, state.objective.needs
+			]
+		"warden":
+			if not state.key:
+				return words.hunt
+	return words.open_gate if state.key else words.find_key
 
 
 func reveal():
@@ -732,7 +765,7 @@ func hint():
 	if kind == "secret" and not state.secret:
 		return "F   Inspect loose masonry"
 	if kind == "door":
-		return "F   Test the gate"
+		return state.words.test_gate
 	if kind == "chest" or kind == "secret":
 		return "F   Open chest"
 	if tile == down() and not final():
@@ -781,7 +814,7 @@ func unseal():
 	state.unlocked = true
 	remove_mark(gate())
 	reveal()
-	tell("The shutter lifts" if dungeon == "Beacon Stair" else "The north gate opens")
+	tell(state.words.opened)
 	sound(164)
 
 
@@ -790,11 +823,17 @@ func collect(p):
 	if kind == "key":
 		state.key = true
 		remove_mark(p)
-		tell("Brass key   •   Face the north gate and press F")
+		tell(state.words.took_key)
 		sound(660)
 	elif kind == "plate":
+		# Every seal must be set before the gate opens.
 		remove_mark(p)
-		unseal()
+		state.seals += 1
+		if state.seals >= state.objective.needs:
+			unseal()
+		else:
+			tell(state.words.set_seal)
+			sound(440)
 	elif kind in ["chest", "secret"]:
 		remove_mark(p)
 		reward(
@@ -1504,7 +1543,22 @@ func training(i):
 func zone():
 	if dungeon in ARENAS:
 		return ZONES[ARENAS.find(dungeon)]
-	return BEACON_TITLES[depth] if dungeon == "Beacon Stair" else TITLES[depth]
+	return title(dungeon, depth + 1)
+
+
+# The type of the room the party stands in, in sentence case. Empty in a
+# corridor and in the vault and arenas, which have no rooms.
+func room_name():
+	var r = cells.room_of.get(tile, -1)
+	if r < 0:
+		return ""
+	var type = state.rooms[r].type
+	return type[0].to_upper() + type.substr(1)
+
+
+# A dungeon level's name, counted from 1.
+func title(place, n):
+	return Layout.Dungeons.title(place, n)
 
 
 func on_retreat_step(p):
@@ -1513,15 +1567,15 @@ func on_retreat_step(p):
 
 
 func start():
-	return Layout.start(state)
+	return state.start
 
 
 func gate():
-	return Layout.gate(state)
+	return state.gate
 
 
 func down():
-	return Layout.down(state)
+	return state.down
 
 
 # Odd levels hang a portcullis over the landing room. The rest hide a floor trap.
@@ -1530,13 +1584,13 @@ func portcullis():
 
 
 func setup_hazard():
-	trigger_tile = Vector2i(7, 7) if Layout.boss(state) else state.get("trap", Vector2i(6, 11))
+	trigger_tile = state.trap
 	hazard = cells.anchor(cells.world(trigger_tile))
 	if state.get("sprung", false):
 		return
 	if portcullis():
 		# The gate hangs across the way the watch comes.
-		if not state.has("trap") or state.foes[0][1].y == trigger_tile.y:
+		if state.foes[0][1].y == trigger_tile.y:
 			hazard.rotation.y = PI / 2
 		cells.arch(hazard.position, hazard.rotation.y)
 		for n in range(-4, 5):

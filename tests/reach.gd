@@ -54,7 +54,7 @@ func clear_node(place):
 	assert(not g.home, place + " entered")
 	if place in g.STARTS:
 		# Level 1's objective is enough to count the dungeon as cleared.
-		g.tile = Layout.down(g.state)
+		g.tile = g.down()
 		g.interact()
 		assert(g.won and g.dialog == "onward")
 		g.service("return")

@@ -218,25 +218,46 @@ func setup(n, hero_level):
 	g.speed = 3
 
 
+# Fight a group until all of it has fallen, following it if it moves.
+func hunt(group):
+	for attempt in 30:
+		var alive = g.enemies.filter(func(e): return e.reward in group.members and e.hp > 0)
+		if alive.is_empty() or g.home:
+			break
+		walk(alive[0].tile)
+		advance(.5)
+		fight()
+	return not g.home and g.standing(group) == 0
+
+
 # Play the level in progress to its objective or boss. Returns whether it was
-# completed.
+# completed. On a generated level the party does the objective, opens the
+# gate, takes the chest on the way and leaves by the way down.
 func play_level():
 	if g.home:
 		return false
-	if not Layout.boss(g.state):
-		var locked = g.depth == 0 and dungeon == "Brine Cells"
-		var item = g.state.marks.find_key("key" if locked else "plate")
-		if not walk(item):
-			return false
-		if locked:
-			if not walk(Layout.gate(g.state) + Vector2i.DOWN):
+	var s = g.state
+	if not s.boss:
+		match s.objective.kind:
+			"key":
+				if not walk(s.objective.items[0]):
+					return false
+			"seals":
+				for p in s.objective.items:
+					if not walk(p):
+						return false
+			"warden":
+				if not hunt(s.groups[s.objective.warden]):
+					return false
+		if not s.unlocked:
+			if not walk(s.gate_from):
 				return false
-			turn(0)
+			turn(s.gate_heading)
 			g.interact()
-		var chest = g.state.marks.find_key("chest")
+		var chest = s.marks.find_key("chest")
 		if chest != null:
 			walk(chest)
-		if not walk(Layout.down(g.state)):
+		if not walk(s.down):
 			return false
 		g.interact()
 	else:

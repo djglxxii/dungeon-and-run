@@ -15,15 +15,33 @@ func verify(ok, what):
 		print("PASS ", what)
 
 
+# Complete the level's objective on the spot: take the key, set every seal or
+# strike down the warden's group, then open the gate.
+func open_gate():
+	var s = g.state
+	if s.objective.kind == "warden":
+		for e in g.enemies:
+			if e.reward in s.groups[s.objective.warden].members:
+				g.damage_enemy(e, 9999, 0, "Melee", true)
+		if g.engaged:
+			g.victory()
+	else:
+		for p in s.objective.items:
+			g.collect(p)
+	if not s.unlocked:
+		g.tile = s.gate_from
+		g.facing = s.gate_heading
+		g.interact()
+	return s.unlocked and not g.cells.blocked.has(s.gate)
+
+
 # Walk a dungeon from level 1 to its boss through the stairs, continuing at
 # each one, and stand before the boss.
 func boss(place):
 	g.visit(place)
 	for d in Layout.FLOORS - 1:
-		if place == "Beacon Stair":
-			g.collect(g.state.marks.find_key("plate"))
-			verify(g.state.unlocked and not g.cells.blocked.has(Layout.gate(g.state)), "Plate lifts the shutter")
-		g.tile = Layout.down(g.state)
+		verify(open_gate(), "The %s objective opens the gate" % g.state.objective.kind)
+		g.tile = g.down()
 		g.interact()
 		g.service("confirm")
 	verify(g.depth == Layout.FLOORS - 1 and g.deepest[place] == Layout.FLOORS, "Stairs lead to the boss level")
@@ -48,10 +66,11 @@ func full_clear(place, n):
 	var xp = g.careers[0].xp
 	g.visit(place, n)
 	kill_all()
-	if not Layout.boss(g.state):
+	if not g.state.boss:
+		open_gate()
 		for kind in ["chest", "secret"]:
 			g.collect(g.state.marks.find_key(kind))
-		g.tile = Layout.down(g.state)
+		g.tile = g.down()
 		g.interact()
 	verify(g.won, "%s level %d cleared" % [place, n])
 	var result = [g.gold - gold, g.careers[0].xp - xp]
@@ -98,7 +117,10 @@ func _initialize():
 		g.leave()
 		verify(g.routes() == g.STARTS, "A retreat opens nothing")
 		g.salvage = 3
-	var both = 2 * (g.FOE_XP + g.CACHE_XP)
+	# The watch's share: the first of its group to fall.
+	var both = 2 * g.CACHE_XP
+	for place in g.STARTS:
+		both += g.FIGHT_XP / Layout.make(0, place, 0).groups[0].members.size()
 	verify(g.careers[0].xp == both and g.careers[0].practice == 20, "Each dungeon pays and trains")
 	verify(g.items.size() == 1 and g.equipment[0] == 0 and g.materials >= 3, "First relic kept, second salvaged")
 	var metal = g.materials
@@ -203,7 +225,7 @@ func _initialize():
 	g.visit("Ore Barge")
 	verify(g.materials == metal + 8 and g.report.contains("Empty"), "An empty barge pays nothing")
 	g.visit("Brine Cells", 1)
-	g.tile = Layout.down(g.state)
+	g.tile = g.down()
 	g.interact()
 	g.service("return")
 	verify(g.barge and g.home, "Completing a rated objective refills the barge")
@@ -245,7 +267,10 @@ func _initialize():
 		for c in g.careers:
 			c.xp = 0
 		g.deepest[place] = 5
-		full_clear(place, 5)
+		for n in [4, 5]:
+			full_clear(place, n)
+			for c in g.careers:
+				c.xp = 0
 		for c in g.careers:
 			c.xp = 0
 	for slot in ["start", "belt", "switched", "clear", "auto"]:

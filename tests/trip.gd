@@ -1,6 +1,9 @@
 extends SceneTree
 var g
 var fails = 0
+# The level flow test sends a level 1 party through rated levels whose fights
+# are all required, so it heals the party after each fight while this is set.
+var fresh = false
 const Layout = preload("res://scripts/layout.gd")
 
 
@@ -61,6 +64,8 @@ func fight():
 				if g.engaged and g.active_hero() == h:
 					g.end_turn()
 		advance(.2)
+		if fresh and not g.engaged and not g.home:
+			g.hp = g.HP.duplicate()
 	verify(false, "Combat ended")
 
 
@@ -93,10 +98,61 @@ func walk(dest):
 	return false
 
 
+# Fight a group until all of it has fallen, following it if it moves.
+func hunt(group):
+	for attempt in 30:
+		var alive = g.enemies.filter(func(e): return e.reward in group.members and e.hp > 0)
+		if alive.is_empty() or g.home:
+			break
+		walk(alive[0].tile)
+		advance(.5)
+		fight()
+	return not g.home and g.standing(group) == 0
+
+
+# Complete the level's objective on foot, fighting whatever stands in the way,
+# and open the gate.
+func solve():
+	var s = g.state
+	match s.objective.kind:
+		"key":
+			verify(walk(s.objective.items[0]) and s.key, "Pick up the key")
+		"seals":
+			verify(walk(s.objective.items[0]), "Reach the first seal")
+			verify(s.seals == 1 and not s.unlocked and g.cells.blocked.has(s.gate), "One seal is not enough")
+			verify(walk(s.objective.items[1]), "Reach the second seal")
+		"warden":
+			verify(hunt(s.groups[s.objective.warden]) and s.key, "Defeat the warden for the key")
+	if s.objective.kind != "seals":
+		verify(walk(s.gate_from), "Reach the gate")
+		turn(s.gate_heading)
+		g.interact()
+	return s.unlocked
+
+
+# XP one hero has earned from the level's fights so far.
+func fight_xp():
+	var total = 0
+	for group in g.state.groups:
+		var dead = group.members.size() - g.standing(group)
+		total += g.FIGHT_XP if dead == group.members.size() else dead * (g.FIGHT_XP / group.members.size())
+	return total
+
+
+# A generated level of the current depth whose rolled objective is `kind`.
+func level_with(kind):
+	for attempt in 60:
+		g.build()
+		if g.state.objective.kind == kind:
+			break
+	verify(g.state.objective.kind == kind, "Find a level with the %s objective" % kind)
+	g.enter(g.start(), g.state.heading)
+
+
 # Stand where the level's watch will come over its trap, and let it come. A
 # loose approach only needs the fight to start.
 func approach_guard(loose = false):
-	var dist = Layout.distances(g.state.plan, null, Layout.start(g.state))
+	var dist = Layout.distances(g.state.plan, null, g.start())
 	var trap = g.state.trap
 	var stand = trap
 	for d in Layout.DIR:
@@ -137,7 +193,7 @@ func _initialize():
 	for step in 6:
 		g.move(0, 0)
 		advance(1.5)
-	verify(not g.engaged and g.tile != Layout.start(g.state), "Nothing waits near the stair")
+	verify(not g.engaged and g.tile != g.start(), "Nothing waits near the stair")
 	approach_guard()
 	party_turn()
 	var operator = g.active_hero()
@@ -211,18 +267,20 @@ func _initialize():
 			break
 		advance(5)
 		fight()
-	var kills = g.enemies.filter(func(e): return e.hp <= 0 and e.reward >= 0).size()
-	verify(g.enemies[0].hp <= 0 and g.careers[0].xp == g.FOE_XP * kills, "Each ordinary kill pays its XP")
+	verify(g.enemies[0].hp <= 0 and g.careers[0].xp == fight_xp(), "Each group pays its XP as it falls")
+	fresh = true
 	for d in Layout.FLOORS - 1:
-		var item = g.state.marks.find_key("key" if d == 0 else "plate")
-		verify(walk(item), "Reach puzzle item")
-		if d == 0:
-			verify(walk(Layout.gate(g.state) + Vector2i.DOWN), "Reach gate")
-			turn(0)
-			g.interact()
-		verify(g.state.unlocked and not g.cells.blocked.has(Layout.gate(g.state)), "Open gate")
-		var room = g.state.marks.find_key("secret")
-		verify(walk(Vector2i(clampi(room.x, 1, Layout.size(g.state) - 2), room.y)), "Reach hidden room")
+		# The test is about the level flow, so the party starts each level fresh.
+		g.hp = g.HP.duplicate()
+		var kind = g.state.objective.kind
+		verify(solve(), "Complete the %s objective on level %d" % [kind, d + 1])
+		verify(g.state.unlocked and not g.cells.blocked.has(g.gate()), "Open gate")
+		var room = g.state.hidden
+		var beside = room
+		for step in Layout.DIR:
+			if g.cells.walkable(room + step):
+				beside = room + step
+		verify(walk(beside), "Reach hidden room")
 		turn(Layout.DIR.find(room - g.tile))
 		g.interact()
 		g.interact()
@@ -233,7 +291,7 @@ func _initialize():
 			g.potions == 5 + d + (d + 2) / 2 and not g.state.marks.values().has("chest"),
 			"Collect potion exactly once"
 		)
-		var stair = Layout.down(g.state)
+		var stair = g.down()
 		verify(walk(stair) and not g.won, "Reach stairs")
 		g.state.pins.append(stair)
 		g.save_trip("quick")
@@ -266,7 +324,7 @@ func _initialize():
 		verify(g.carried == purse + paid, "Continuing to level %d keeps the carried gold" % (d + 2))
 		advance(15)
 		verify(not g.engaged, "Quiet landing after the stair")
-		if not Layout.boss(g.state):
+		if not g.state.boss:
 			g.interact()
 			verify(g.depth == d + 1, "There is no way back up")
 		g.load_trip("quick")
@@ -290,6 +348,8 @@ func _initialize():
 		)
 		g.service("confirm")
 		verify(g.depth == d + 1, "Continue after restoring")
+	fresh = false
+	g.hp = g.HP.duplicate()
 	verify(walk(Vector2i(7, 8)), "Approach Gaoler")
 	var gold = g.gold
 	var xp = g.careers[0].xp
@@ -370,7 +430,7 @@ func _initialize():
 	g.rest()
 	g.depth = 1
 	g.build()
-	g.enter(Layout.start(g.state), 0)
+	g.enter(g.start(), g.state.heading)
 	approach_guard()
 	party_turn()
 	operator = g.active_hero()
@@ -382,11 +442,74 @@ func _initialize():
 	)
 	g.depth = 0
 	g.build()
-	var landing = Layout.start(g.state)
-	g.state.foes[0][1] = landing + Vector2i.UP * 2
-	g.enter(landing, 0)
+	var landing = g.start()
+	g.state.foes[0][1] = landing + Layout.DIR[g.state.heading] * 2
+	g.enter(landing, g.state.heading)
 	advance(20)
 	verify(not g.engaged and g.enemies[0].tile.distance_to(landing) > 2, "A guard on the landing is moved off it")
+
+	# The warden carries the key: only its last member's fall gives it up.
+	g.saving = false
+	g.won = false
+	g.depth = 1
+	level_with("warden")
+	var warden = g.state.groups[g.state.objective.warden]
+	var others = g.state.groups.filter(func(x): return x != warden)
+	for e in g.enemies:
+		if others.any(func(x): return e.reward in x.members):
+			g.damage_enemy(e, 9999, 0, "Melee", true)
+	verify(not g.state.key, "Other groups do not carry the key")
+	var crew = g.enemies.filter(func(e): return e.reward in warden.members)
+	for e in crew.slice(0, -1):
+		g.damage_enemy(e, 9999, 0, "Melee", true)
+	verify(not g.state.key and g.standing(warden) == 1, "The key stays with the warden's last member")
+	var xp_before = g.careers[g.party[0]].xp
+	g.damage_enemy(crew.back(), 9999, 0, "Melee", true)
+	verify(g.state.key and g.message == g.state.words.took_warden, "The warden's fall gives up the key")
+	var last_share = g.FIGHT_XP / crew.size() + g.FIGHT_XP % crew.size()
+	verify(
+		g.careers[g.party[0]].xp - xp_before == roundi(last_share * g.rate(g.party[0], g.rating())),
+		"The last of a group brings its XP remainder"
+	)
+	verify(not "key" in g.state.marks.values(), "A warden level has no key to pick up")
+	g.tile = g.state.gate_from
+	g.facing = g.state.gate_heading
+	g.interact()
+	verify(g.state.unlocked, "The warden's key opens the gate")
+	g.tile = g.down()
+	g.interact()
+	verify(g.won and g.dialog == "onward", "Using the way down completes a warden level")
+	g.dialog = ""
+
+	# Two seals: one set seal survives a quicksave, and only both open the gate.
+	g.saving = true
+	g.won = false
+	g.depth = 2
+	level_with("seals")
+	var seals = g.state.objective.items.duplicate()
+	g.tile = seals[0]
+	g.collect(seals[0])
+	verify(g.state.seals == 1 and not g.state.unlocked and g.cells.blocked.has(g.gate()), "The first seal leaves the gate shut")
+	verify(g.message == g.state.words.set_seal, "The first seal says one more is needed")
+	g.tile = g.state.gate_from
+	g.facing = g.state.gate_heading
+	g.interact()
+	verify(not g.state.unlocked and g.message == g.objective(), "The gate stays shut with one seal set")
+	verify(g.objective().contains("1 of 2"), "The objective counts the seals")
+	g.save_trip("quick")
+	g.state.seals = 0
+	g.load_trip("quick")
+	verify(
+		g.depth == 2 and g.state.seals == 1 and not g.state.marks.has(seals[0]) and g.state.marks.get(seals[1]) == "plate"
+			and g.cells.blocked.has(g.gate()) and not g.state.rooms.is_empty() and g.tile == g.state.gate_from,
+		"A quicksave keeps a half-set pair of seals and the level's rooms"
+	)
+	g.tile = seals[1]
+	g.collect(seals[1])
+	verify(g.state.unlocked and not g.cells.blocked.has(g.gate()) and g.message == g.state.words.opened, "The second seal opens the gate")
+	g.tile = g.down()
+	g.interact()
+	verify(g.won, "Using the way down completes a seals level")
 	for name in ["auto", "quick"]:
 		DirAccess.remove_absolute(g.slot_path + "." + name)
 	g.free()

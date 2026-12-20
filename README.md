@@ -12,31 +12,51 @@ A new campaign starts with an empty roster. Click the Guild Hall or press **G** 
 
 Any four classes can make a party, including repeats. Combat is built around a balanced group: the Warrior guards, the Rogue and Ranger break guard and hit groups, the Mage breaks guard and reaches the rear rank, and the Cleric heals. Four Warriors will feel the gaps.
 
-Select a hired hero in the Guild Hall to rename them, move them in the marching order, or send them to the bench. Race, portrait, attribute set and three bonus points stay open until that hero’s first expedition. The roster holds eight adventurers. Benched heroes keep their health and can replace anyone in the party between trips. The recruit pool changes whenever a day passes. Press Enter or **Embark** to open the Reach map, then click a lit landmark or press 1 or 2 to travel. Esc returns to Hearthwatch.
+Select a hired hero in the Guild Hall to rename them, move them in the marching order, or send them to the bench. Race, portrait, attribute set and three bonus points stay open until that hero’s first expedition. The roster holds eight adventurers. Benched heroes keep their health and can replace anyone in the party between trips. The recruit pool changes whenever a day passes. Press Enter or **Embark** to open the Reach map, then click a location or press its number. A dungeon opens a level picker: click a level or press 1–5. Esc backs out of the picker, then returns to Hearthwatch.
 
 ![Saltglass Reach routes](docs/reach-map.png)
 
-Retreat keeps both starts available. Revisit the same dungeon to resume where you left off. Switching dungeons or resting regenerates the unfinished floors. Each dungeon remembers its own claimed rewards and practice limits. Defeat the boss and extract with X to commit to a route.
+![Choosing a level in the Brine Cells](docs/level-picker.png)
+
+Every trip out of Hearthwatch is one outing into one location. A dungeon is a ladder of five levels, and each is its own outing: pick any level you have unlocked, and it is generated fresh every time. Level 1 starts unlocked. Completing a level’s objective unlocks the next one for good. There is no climbing back up and no resuming an unfinished level. Leaving before the objective is a retreat, and walking out after it costs nothing.
+
+Locations open when a location with a path into them has been cleared once. A dungeon counts as cleared once its level 1 is complete. Opened locations stay open, so the map never closes behind you and you can revisit anything, in any order. Each location and each dungeon level has a **rating**. Dungeon levels are rated 1–5 by level number. A hero one level above a rating earns half XP there. A hero two or more levels above it refuses to go, and the party cannot set out. Under-levelled heroes may go anywhere that is open.
+
+Chests, fights, objectives, bosses and arena wins pay again on every visit. Only unique rewards pay once per campaign: named relics, the Stranded Crew’s Ranger, the Salt Vault’s gems and the Guild’s building unlocks. Gold found on an outing shows as carried. A fallen party loses half of it, while retreating or returning keeps all of it. XP, relics, metal, gems and draughts are never lost. Ordinary monsters on generated levels have 20% more health and deal 20% more damage for each rating above 1 (provisional numbers).
 
 ### Brine Cells
 
-1. **The Drowned Lock.** Find the brass key. Walk onto it, then face the north gate from the adjacent square and press F. Stand on the stairs beyond it and press F.
-2. **The Weigh House, the Sluice Rows and the Deep Cells.** On each, step on the pressure plate to unseal the north gate. Groups grow from pairs to threes and fours on the way down. Each generated floor also has a treasure chest and a hidden cell. Look for a small trident plaque in loose masonry along an outside wall. Inspect it with F and press F again to search.
-3. **Gaoler’s Vault**, the fifth floor. Watch the hammer. Guard during the wind-up. The sweep costs the Gaoler half its guard, so break the rest and hit it hard while it is staggered. Collect Breakwater automatically, search earlier floors if desired and press X to extract.
+Levels 1–4 are generated as rooms joined by short corridors: an entrance, a quiet room, the rooms on the required route, the objective rooms, optional side rooms, a gate and the stair chamber behind it. Level 1 has 6–7 rooms, growing to 9–10 on level 4, and levels 2 and up add a loop. Each level is a fixed named place with a signature room. Guard groups are posted in rooms, grow from pairs to larger groups on the way down, and the groups on the required route must be fought. Optional side rooms hold a treasure chest and a hidden cell: inspect loose masonry with F, then press F again to search. Reaching the stair and pressing F completes the level.
+
+1. **The Drowned Lock** (flooded lock). Find the brass key in a guarded side room, face the north gate and press F.
+2. **The Weigh House** (weighing hall). Find the brass key, or defeat the turnkey, who carries it.
+3. **The Sluice Rows** (sluice channels). Turn both sluice wheels in opposite wings to open the gate, or find the brass key.
+4. **The Deep Cells** (cell block). Defeat the turnkey, or turn both sluice wheels.
+5. **Gaoler’s Vault**, the boss level. Watch the hammer. Guard during the wind-up. The sweep costs the Gaoler half its guard, so break the rest and hit it hard while it is staggered. Collect Breakwater automatically and press X to extract.
 
 ![In-engine Salt Gaoler](docs/gaoler.png)
 
+![The Weigh House, level 2 of the Brine Cells](docs/weigh-house.png)
+
 ### Beacon Stair
 
-Step on the plate on each of four floors to lift the shutter, then climb the north stair with F. Watch for Wicklings behind the front rank. In Twin Lights, break the Wick Keeper’s guard before it lights the second beacon or two Skitters join the fight. Sunstring boosts bow and sling damage. Equip it on the party sheet and switch to a ranged set.
+The same room plan applies, climbing instead of descending. The gate is a shutter, opened with the shutter crank, by defeating the lamplighter, who carries the crank, or by pressing both pressure plates in opposite wings.
 
-### Choose one stop
+1. **Shutter Hall** (shutter hall). Find the shutter crank.
+2. **The Lantern Walk** (lantern walk). Defeat the lamplighter or find the crank.
+3. **The Oil Store** (oil store). Press both pressure plates, or defeat the lamplighter.
+4. **The Lens Gallery** (lens gallery). Press both pressure plates, or find the crank.
+5. **Twin Lights**, the boss level.
 
-Brine Cells leads to **Ore Barge** (eight repair metal immediately) or **Fog Buoy** (a dockside ambush for three draughts). Beacon Stair leads to Fog Buoy or **Stranded Crew**, a shipwreck rescue where a Ranger joins the roster with 100 XP, or waits at the Guild Hall if the roster is full. Both fights begin immediately. Defeat the entire group for 24 gold and 60 XP, then press X to claim the stop reward and unlock Pump House. Escape or defeat resets the fight and leaves both routes open.
+Watch for Wicklings behind the front rank. In Twin Lights, break the Wick Keeper’s guard before it lights the second beacon or two Skitters join the fight. Sunstring boosts bow and sling damage. Equip it on the party sheet and switch to a ranged set.
+
+### Side stops
+
+Clearing Brine Cells opens **Ore Barge** (eight repair metal, taken once, refilled after the party next completes a rated objective) and **Fog Buoy** (a dockside ambush for three draughts). Clearing Beacon Stair opens Fog Buoy and **Stranded Crew**, a shipwreck rescue where a Ranger joins the roster with 100 XP, or waits at the Guild Hall if the roster is full. Both fights begin immediately. Defeat the entire group to win the stop, then press X to return. Any of the three opens Pump House. Escape or defeat ends the outing, and the fight is generated fresh next time. The Ranger comes once per campaign. The fights pay their gold, XP and draughts on every win.
 
 ### The upper Reach
 
-Each upper dungeon is a single authored floor. Extract with X after completing each objective. The map closes unchosen branches on extraction.
+Each upper location is a single authored arena. Extract with X after completing each objective. Every one stays open on the map once unlocked.
 
 1. **Pump House.** Follow the pipes to the junction. Stagger the Pumpwright before it finishes calling Skitters into the side passages. The reward is Gullhook.
 2. **Glass Kiln or Salt Vault.** The elite Kiln has two Glassworkers. The survivor hits harder. Defeat both to claim Kilnheart (+8 damage). The safer Vault has a slow armored Warden. Break its guard for an opening. Its rewards are a Salt Prism and three gems.
@@ -46,11 +66,11 @@ Each upper dungeon is a single authored floor. Extract with X after completing e
 
 ### Guild and upgrades
 
-Press **G** between trips. Levels come slowly: the second takes 500 XP, most of it from the first dungeon’s boss, and each one after takes 500 more than the last. A level adds 10 health and 2 power, and offers three perks with one free reroll. Select a hero to spend a perk. Building access follows the route milestones below on every path.
+Press **G** between trips. XP and levels belong to each hero, and every level costs a flat 500 XP. A full clear of a level pays very roughly 200 to 250 XP per hero at the full rate, more than half of it from fights, so two or three clears earn a level. A level adds 10 health and 2 power, and offers three perks with one free reroll. Select a hero to spend a perk. Building access follows the milestones below.
 
 | Milestone | Upgrade | Effect |
 | --- | --- | --- |
-| First dungeon | Training Grounds, 65 gold | Benched heroes gain half the active XP awards. |
+| Level 1 of either dungeon | Training Grounds, 65 gold | Benched heroes gain half the active XP awards. |
 | Pump House | Apothecary, 90 gold | Draughts restore 55 HP. |
 | Glass Kiln or Salt Vault | Jeweler, 100 gold | Receive a gem. Spend one gem on a hero’s equipped relic to add two power once. |
 
@@ -60,7 +80,7 @@ On the Reach map, press S to cycle automatic salvage. The default keeps all reli
 
 ## Contact and turns
 
-Floors are large, and nothing is posted within sixteen steps of the stair. Lone sentries and groups with a Wickling hold their posts. Other groups patrol the halls around theirs. Any of them pursues in real time once it notices the party, even if you stand still. A hostile creature on an adjacent cardinal tile starts combat. Every hero and monster rolls initiative once, from Dexterity or the monster’s quickness plus a d10, and everyone acts one at a time in that order each round. The strip at the top of the screen shows the order. If either side is surprised, everyone on that side loses round one. Reinforcements roll when they join. You can take as long as you like on each hero’s turn. When the last adjacent enemy falls, exploration resumes immediately. Watch for reinforcements.
+Guard groups are posted in rooms, and the entrance and the room after it are quiet. Lone sentries and groups with a Wickling hold their posts. Other groups patrol the halls around theirs. Any of them pursues in real time once it notices the party, even if you stand still. A hostile creature on an adjacent cardinal tile starts combat. Every hero and monster rolls initiative once, from Dexterity or the monster’s quickness plus a d10, and everyone acts one at a time in that order each round. The strip at the top of the screen shows the order. If either side is surprised, everyone on that side loses round one. Reinforcements roll when they join. You can take as long as you like on each hero’s turn. When the last adjacent enemy falls, exploration resumes immediately. Watch for reinforcements.
 
 The party only sees ahead. An amber arc and arrow in the middle of the view point at any foe standing beside or behind it, with its name. The mark turns orange and pulses faster while that foe acts or prepares something, and a red flare bursts from that side when its blow lands.
 
@@ -77,7 +97,7 @@ Attacks take a moment to land. A swing winds up, connects, and leaves a beat bef
 - **Crush, Volley, Flare, and Grace** use two actions across two turns. While a cast is held, the bar offers only Release and Cancel. Cancelling returns half the cost and ends that hero’s turn. Being interrupted costs it all. Both preserve charges. Volley lands in full on its target, wherever Vera can see it, and splashes the rest of that group and the four neighboring tiles, including the party if in range. Check the orange preview on the minimap. Flare and Grace each have three uses per rest.
 - **Mend and Grace** ask you to choose an ally. The bar turns into the four heroes. Click one, click a highlighted card, or press 1–4. Press Escape or the skill again to cancel. Mend cannot target an unhurt ally. Grace can be reserved for anyone conscious and asks again if that ally falls before it completes. Neither revives the fallen. Victory completes a pending Grace on its chosen ally.
 - **The bestiary** fills in as you fight, and damage previews use what it has recorded. Use the arrow keys to browse.
-- **Hazards** cost the active hero’s action. Face an enemy standing on the floor trap or beneath the Weigh House gate and press F.
+- **Hazards** cost the active hero’s action. Face an enemy standing on a floor trap, or beneath the portcullis on levels 2 and 4, and press F.
 - **Turning and fleeing** spend the active hero’s action. To flee you need a clear route. Failed attempts improve your odds. One smoke charge per rest guarantees success with a clear path. A successful escape buys three seconds of protection. Press X again in exploration to return home.
 - **Injured.** Heroes who fall during a fight return with 1 HP if the party wins it. Recovery clears their venom. Each fall costs 10 maximum HP, up to 30 total, until the Infirmary treats the injury. Hover over the portrait or open the party sheet to see the penalty. Escape and defeat grant no recovery.
 - **Stamina and mana** start every fight full. A weapon attack costs 2–5 and hits lightly. Skills cost 22–30 and two-turn casts 40, and they do the real damage. A hero gets back only about 5% a round, or about 25% on a round spent defending, so a fight is a budget: decide where the big hits go. Fatigue lowers the size of the bar.
@@ -109,7 +129,7 @@ During combat only the active hero can spend a slot. Each slot works once per fi
 | V or speed button | Cycle enemy turn speed from 1× to 3× |
 | B / L | Bestiary / battle log |
 | H or Escape | Dungeon guide or close overlay |
-| F | Interact, use a combat hazard, climb or descend |
+| F | Interact, use a combat hazard, take the stair |
 | P | Use a draught on the most wounded conscious adventurer. In combat the active hero gives it and spends their action. |
 | M | Toggle map. Click explored tiles to toggle markers |
 | I | Party sheet. Select 1–4, then click consumable slots or press Enter to cycle relics outside combat |
@@ -118,9 +138,11 @@ During combat only the active hero can spend a slot. Each slot works once per fi
 
 ## Recover and retry
 
-Shopping, repairing at the Blacksmith, paying for Infirmary treatment and changing the party at the Guild Hall preserve the expedition. Re-entry resumes at the last party position. Retreat adds stress, fatigue and wear. The Inn restores the party for free but resets unfinished floors. Injuries reduce maximum health until treated. Loot, practice and XP are limited across resets. Enemy damage, exploration, opened passages and map pins persist until a reset.
+Nothing in town resumes a level, because each visit starts fresh. Shopping, repairing at the Blacksmith, paying for Infirmary treatment and changing the party at the Guild Hall are always safe between outings. Retreating before the objective adds stress, fatigue and wear. Returning after the objective costs nothing. The Inn restores the party for free, with no confirmation. Injuries reduce maximum health until treated. Chest, fight and objective rewards pay again on every visit, while practice does not refill and relics are unique to the campaign.
 
-The latest automatic checkpoint loads at startup. Checkpoints occur on departure, floor changes, return and settlement transactions. F5 and F9 use a separate quicksave. Saves live under Godot’s user data directory for Dungeon & Run. New seed replaces the active campaign after confirmation. To replay a layout, enter its original numeric seed. Rest changes the layout even with the same campaign seed.
+At the stair of a completed level, choose **Stay** (Esc) to keep exploring, **Return** (X) to go home, or **Level N** (Enter) to go on into a freshly generated next level, carrying current health, bars and supplies. The boss level has no way on: extract with X.
+
+The latest automatic checkpoint loads at startup. Checkpoints occur on departure, going on to the next level, return and settlement transactions. Saves from earlier versions of the game are rejected. F5 and F9 use a separate quicksave. Saves live under Godot’s user data directory for Dungeon & Run. New seed replaces the active campaign after confirmation. Every visit draws a new layout from the campaign seed and the number of outings so far, so entering the same numeric seed and making the same visits in the same order replays the layouts.
 
 ## Combat logs
 
@@ -143,7 +165,7 @@ Tests and simulations leave the player log alone. Set `BRINE_LOG_SIM=1` when run
 
 ## Prototype boundaries
 
-This build covers one complete area with eight possible routes. Later biomes and campaign carryover remain future milestones. The upper bosses use variants of the existing monster art. Recruiting uses five fixed class kits, one portrait per class, four active positions, an eight-hero roster, two preset weapon sets and one relic slot per adventurer, seeded relic strength, party-wide fatigue and gear condition, and simplified individual practice, XP, injuries and stress. Fallen heroes can recover. Permanent death, afflictions, full equipment slots and advanced class promotions are outside this build. The settlement uses a static illustration with clickable services.
+This build covers one complete area: two five-level dungeons and the upper Reach locations they lead to, all open for revisits. Later biomes and campaign carryover remain future milestones. The upper bosses use variants of the existing monster art. Recruiting uses five fixed class kits, one portrait per class, four active positions, an eight-hero roster, two preset weapon sets and one relic slot per adventurer, seeded relic strength, party-wide fatigue and gear condition, and simplified individual practice, XP, injuries and stress. Fallen heroes can recover. Permanent death, afflictions, full equipment slots and advanced class promotions are outside this build. The settlement uses a static illustration with clickable services.
 
 ## Development
 
@@ -151,15 +173,22 @@ Run with Godot 4.8 on PATH. Input, town and view need a graphical display. The t
 
 ```sh
 godot --headless --import
-godot --headless -s tests/layout.gd
+timeout 900 godot --headless -s tests/layout.gd   # 2,000 seeds per level, about five minutes
 godot --headless -s tests/encounter.gd
 godot --headless -s tests/combat_log.gd
 godot --headless -s tests/trip.gd
 godot --headless -s tests/fork.gd
 godot --headless -s tests/reach.gd
+godot --headless -s tests/dress.gd   # room decoration: props, lamps, repeatability
 godot --audio-driver Dummy -s tests/input.gd
 godot --audio-driver Dummy -s tests/town.gd
-godot --headless -s tests/balance.gd   # not a test: plays 30 expeditions per route and strategy
+godot --headless -s tests/balance.gd   # not a test: plays 15 runs per level, party and policy
+```
+
+`BRINE_SEEDS=200` makes the layout test a quicker pass, and `BRINE_RUNS=30` gives the balance report more runs. To print a generated level as text, pass the dungeon, level 1–4 and seed:
+
+```sh
+godot --headless -s tools/level_dump.gd -- "Brine Cells" 3 12345
 ```
 
 The earlier bell encounter remains a turn-based test fixture. Run `godot --audio-driver Dummy -s tests/view.gd` to capture interface screenshots in the Godot cache directory. To export, install matching engine templates, create a build directory containing an empty .gdignore file and run
