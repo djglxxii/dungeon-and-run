@@ -60,8 +60,8 @@ var materials = 0
 var salvage = 0
 # Deepest unlocked level of each dungeon, counted from 1.
 var deepest = {"Brine Cells": 1, "Beacon Stair": 1}
-# Locations cleared at least once: a dungeon once its first level's objective
-# is done, an arena once its fight is won, the Ore Barge once visited.
+# Locations cleared at least once: a dungeon once its final boss is defeated,
+# an arena once its fight is won, the Ore Barge once visited.
 var beaten = []
 # Once-per-campaign rewards already given: relic sources, the crew and gems.
 var claimed = []
@@ -76,7 +76,7 @@ var outing = 0
 var chosen = ""
 
 # Everything a save holds. There is one save format: SAVE_VERSION.
-const SAVE_VERSION = 3
+const SAVE_VERSION = 4
 const FIELDS = [
 	"careers", "party", "recruits", "items", "equipment", "supplies",
 	"world_seed", "outing", "depth", "state", "tile", "facing", "order",
@@ -527,7 +527,7 @@ func node_key(place, key):
 # Each settlement upgrade opens after a milestone on the Reach map.
 func milestone(n):
 	return [
-		STARTS.any(func(p): return p in beaten),
+		STARTS.any(func(p): return deepest[p] > 1),
 		"Pump House" in beaten,
 		"Glass Kiln" in beaten or "Salt Vault" in beaten
 	][n]
@@ -604,7 +604,7 @@ func complete(kind = -1):
 	cleared = true
 	barge = true
 	var was_open = routes()
-	var first = dungeon not in beaten
+	var first = final() and dungeon not in beaten
 	if first:
 		beaten.append(dungeon)
 	var news = "%s complete" % place_name()
@@ -635,9 +635,10 @@ func complete(kind = -1):
 	else:
 		reward("objective", OBJECTIVE_GOLD, OBJECTIVE_XP)
 		# A replay finds the next level already open and announces nothing.
+		var training_open = milestone(0)
 		state.fresh = deepest[dungeon] < depth + 2
 		deepest[dungeon] = maxi(deepest[dungeon], depth + 2)
-		if first and STARTS.all(func(p): return p == dungeon or p not in beaten):
+		if not training_open:
 			news += "   •   Training Grounds available at the Guild"
 		elif state.fresh:
 			news += "   •   Level %d unlocked" % (depth + 2)

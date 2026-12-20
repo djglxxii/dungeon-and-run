@@ -334,7 +334,7 @@ func _initialize():
 	g.home = true
 	g.won = true
 	g.beaten = ["Brine Cells", "Ore Barge", "Pump House"]
-	g.deepest["Brine Cells"] = 3
+	g.deepest["Brine Cells"] = 5
 	g.barge = false
 	g.careers[0].xp = 500
 	g.careers[1].xp = 1500

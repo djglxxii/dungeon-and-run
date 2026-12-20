@@ -53,12 +53,20 @@ func clear_node(place):
 	g.visit(place)
 	assert(not g.home, place + " entered")
 	if place in g.STARTS:
-		# Level 1's objective is enough to count the dungeon as cleared.
-		g.tile = g.down()
-		g.interact()
-		assert(g.won and g.dialog == "onward")
-		g.service("return")
-		return
+		for n in range(1, Layout.FLOORS):
+			g.tile = g.down()
+			g.interact()
+			assert(g.won and g.dialog == "onward")
+			assert(place not in g.beaten and g.routes() == g.STARTS)
+			assert(g.deepest[place] == n + 1 and g.milestone(0))
+			g.service("return")
+			g.load_trip("auto")
+			assert(place not in g.beaten and g.routes() == g.STARTS)
+			g.visit(place, n + 1)
+		assert(g.state.boss and not g.won)
+		g.leave()
+		assert(place not in g.beaten and g.routes() == g.STARTS)
+		g.visit(place, Layout.FLOORS)
 	for e in g.enemies:
 		if e.kind < 3 and place not in g.BATTLES:
 			continue
@@ -131,7 +139,7 @@ func _initialize():
 				for place in [start, stop, "Pump House", branch, "The Tide Bell"]:
 					assert(place in g.routes() and place in g.beaten)
 				assert(g.routes().size() == 8)
-				g.visit(start, 2)
+				g.visit(start, Layout.FLOORS)
 				assert(not g.home, "A cleared dungeon can be visited again")
 				g.leave()
 	print("PASS Eight routes, unlocks by path, elite pair, extraction and saves")

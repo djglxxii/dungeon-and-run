@@ -302,7 +302,8 @@ func _initialize():
 		var paid = roundi(g.OBJECTIVE_GOLD * (1. + g.GOLD_STEP * d))
 		verify(
 			g.dialog == "onward" and g.won and g.gold == gold + paid and g.careers[0].xp == xp + g.OBJECTIVE_XP
-				and g.deepest["Brine Cells"] == d + 2 and "Brine Cells" in g.beaten,
+				and g.deepest["Brine Cells"] == d + 2 and "Brine Cells" not in g.beaten
+				and g.routes() == g.STARTS,
 			"Completing level %d pays, unlocks the next and offers the choice" % (d + 1)
 		)
 		verify(
@@ -356,6 +357,7 @@ func _initialize():
 	advance(4)
 	fight()
 	verify(g.won and g.bag.has("Breakwater") and g.careers[0].xp >= xp + g.BOSS_XP, "Kill Salt Gaoler")
+	verify("Brine Cells" in g.beaten and g.routes() == g.STARTS + g.PATHS["Brine Cells"], "Defeating the boss opens the dungeon’s paths")
 	print("Boss level paid %d gold and %d XP" % [g.gold - gold, g.careers[0].xp - xp])
 	stress = g.careers[0].stress
 	var tired = g.fatigue
